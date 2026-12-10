@@ -172,6 +172,20 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+const ACCESS_RELOAD_KEY = 'accessReloaded'
+
+/** The "already redirected once" flag; returns whether storage worked (`get`: whether set). */
+function accessFlag(action: 'get' | 'set' | 'clear'): boolean {
+  try {
+    if (action === 'set') sessionStorage.setItem(ACCESS_RELOAD_KEY, '1')
+    else if (action === 'clear') sessionStorage.removeItem(ACCESS_RELOAD_KEY)
+    else return sessionStorage.getItem(ACCESS_RELOAD_KEY) !== null
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function request<T>(
   path: string,
   { method = 'GET', body, signal }: RequestOptions = {},
@@ -184,6 +198,8 @@ async function request<T>(
       method,
       signal,
       headers,
+      // Cloudflare Access answers an expired session with a redirect to its login.
+      redirect: 'manual',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (error) {
@@ -191,6 +207,17 @@ async function request<T>(
     if (signal?.aborted) throw error
     throw new ApiError(0, 'network', 'Server non raggiungibile')
   }
+  if (response.type === 'opaqueredirect') {
+    // Not "offline": go once to `/accesso` (the server answers 303 to `/`; the service worker
+    // does not cache it) so Access shows its login. A second one in a row, or storage that
+    // cannot hold the flag, means no navigation: say so instead of looping.
+    if (!accessFlag('get') && accessFlag('set')) {
+      location.assign('/accesso')
+      return new Promise<T>(() => {})
+    }
+    throw new ApiError(0, 'access_expired', 'Accesso scaduto')
+  }
+  if (response.ok) accessFlag('clear')
   if (!response.ok) {
     // Errors are `{"error": {"code", "message"}}`; anything else (a proxy's HTML page) is
     // reported by its status alone.
@@ -633,6 +660,8 @@ export function errorText(error: unknown): string {
       return 'Il servizio degli orari è lento a rispondere. Riprova.'
     case 'upstream_error':
       return 'Il servizio degli orari non risponde. Riprova tra poco.'
+    case 'access_expired':
+      return 'Accesso scaduto: ricarica la pagina'
     case 'trip_not_found':
       return 'Questa corsa non si trova più.'
     case 'push_disabled':
