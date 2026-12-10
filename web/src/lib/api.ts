@@ -429,8 +429,26 @@ export type RuleDay =
 
 export type RuleToday = RuleDay & {
   /** `null` while today has no run yet. */
-  run: { status: 'running' | 'pending' | 'sent' | 'skipped' | 'failed'; updated_at: string } | null
+  run: { status: RunStatus; updated_at: string } | null
 }
+
+/**
+ * A run's status as the scheduler wrote it: a summary's (`running`, `pending`, `sent`) or a
+ * tracking's (`searching`, `tracking`, `done`, `cancelled`, `not_found`, `stopped`), and
+ * `skipped` or `failed` for both.
+ */
+export type RunStatus =
+  | 'running'
+  | 'pending'
+  | 'sent'
+  | 'searching'
+  | 'tracking'
+  | 'done'
+  | 'cancelled'
+  | 'not_found'
+  | 'stopped'
+  | 'skipped'
+  | 'failed'
 
 interface RuleBase {
   id: number

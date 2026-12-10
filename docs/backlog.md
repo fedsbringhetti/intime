@@ -39,3 +39,7 @@ Rows are removed only by the rule's cascade (`migrations/0007_tracking.sql`); a 
 ## An alert when the run is early
 
 Tracking alerts only on delay (`delay_alert_minutes`). A run that comes much earlier than scheduled (the user could miss it) sends nothing. Asked by the user during the step 6 manual check (2026-11-16). Idea: an `early_alert_minutes` threshold with the same once-only rule as delay, and a `kind: early` event.
+
+## Followed runs show a grey line badge
+
+The "Corse seguite" list and the live page draw the line with `<LineBadge mode={null}>` (`web/src/screens/Notifications.svelte`, `web/src/screens/Tracking.svelte`), so it is grey, while the stop page colours it by vehicle type: the tracking API carries no mode. Seen in the screenshots of the Phase 3 screens (2026-12-10). Fix: add the route's mode to `GET /api/trackings` (from the stop index or the departure) and pass it to the badge.

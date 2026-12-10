@@ -55,7 +55,7 @@ pub fn test_message(
 
 **The editor.** `formFromRule` turns a rule into the form, `buildRuleInput` turns the form back into the body of `POST` or `PATCH`, keeping what the form does not show from the loaded rule. Both are pure and tested in `rules.test.ts`. The stop search uses the same endpoint as Cerca, with a debounce and an `AbortController` so a late answer never replaces a newer one.
 
-**The list.** Every action (switch, "Salta oggi", "Riprendi") replaces the card with the rule the server returns, so the state shown is the server's, not a guess.
+**The list.** Every action (switch, "Salta oggi", "Riprendi") replaces the card with the rule the server returns, so the state shown is the server's, not a guess. `todayText` reads today's run: a run `skipped` because the rule was created or changed after its time says "da domani" (from `next`), and a tracking rule's statuses (`searching`, `done`, `cancelled`…) have their own words. `canSkipToday` offers "Salta oggi" only while today's time is ahead and no run exists: once a run is followed, pausing would leave it `searching` (a backlog item).
 
 ## Tests
 
@@ -71,6 +71,7 @@ On a copy of the data folder (`DATA_DIR=/tmp/data-copy cargo run`), open `/notif
 - The sheet allows a delay threshold up to 15 minutes, the API up to 30: the editor must not clamp a stored value it did not change.
 - Pausing "until today" is how the API skips today, so the card has to read it as "salta oggi", not as a pause.
 - Summary bodies have one departure per line: the log and the test result keep the line breaks.
+- The scheduler records today as `skipped` for a rule created after its time: read as is, a new rule said "saltato oggi" as if the user had skipped it (found looking at the screens, 2026-12-10).
 
 ## Later changes
 

@@ -109,8 +109,50 @@ describe('todayText', () => {
     expect(todayText(run('failed'))).toBe('invio non riuscito')
   })
 
+  it('says from when a rule created after its time runs', () => {
+    const late = {
+      ...summaryRule,
+      created_at: '2026-11-05T15:37:00Z',
+      updated_at: '2026-11-05T15:37:00Z',
+      next: '2026-11-06T07:40:00+01:00',
+      today: { status: 'due' as const, at: base.today.at, run: { status: 'skipped' as const, updated_at: '2026-11-05T15:38:00Z' } },
+    }
+    const now = new Date('2026-11-05T15:40:00Z')
+    expect(todayText(late, now)).toBe('da domani')
+    // On a Friday the next occurrence is Monday.
+    expect(todayText({ ...late, next: '2026-11-09T07:40:00+01:00' }, now)).toBe('dal 9 nov')
+    // Skipped for another reason (the server was off at 07:40): it says so.
+    expect(todayText({ ...late, created_at: base.created_at, updated_at: base.updated_at }, now)).toBe('saltato oggi')
+  })
+
+  it('tells how a tracking rule went today', () => {
+    const run = (status: 'searching' | 'tracking' | 'done' | 'cancelled' | 'not_found' | 'stopped') => ({
+      ...trackRule,
+      today: { status: 'due' as const, at: base.today.at, run: { status, updated_at: base.created_at } },
+    })
+    expect(todayText(run('searching'))).toBe('la sto seguendo')
+    expect(todayText(run('tracking'))).toBe('la sto seguendo')
+    expect(todayText(run('done'))).toBe('fatto per oggi')
+    expect(todayText(run('cancelled'))).toBe('corsa soppressa oggi')
+    expect(todayText(run('not_found'))).toBe('corsa non trovata oggi')
+    expect(todayText(run('stopped'))).toBe('non più seguita oggi')
+  })
+
+  it('offers "Salta oggi" only before today\'s occurrence starts', () => {
+    const before = new Date('2026-11-05T06:00:00Z')
+    const after = new Date('2026-11-05T07:00:00Z')
+    expect(canSkipToday(summaryRule, before)).toBe(true)
+    expect(canSkipToday(summaryRule, after)).toBe(false)
+    const withRun = (status: 'sent' | 'skipped' | 'done' | 'searching' | 'tracking') => ({
+      ...trackRule,
+      today: { status: 'due' as const, at: base.today.at, run: { status, updated_at: base.created_at } },
+    })
+    for (const status of ['sent', 'skipped', 'done', 'searching', 'tracking'] as const)
+      expect(canSkipToday(withRun(status), before)).toBe(false)
+  })
+
   it('decides which actions are offered', () => {
-    expect(canSkipToday(summaryRule)).toBe(true)
+    expect(canSkipToday(summaryRule, new Date('2026-11-05T06:00:00Z'))).toBe(true)
     expect(canResume(summaryRule)).toBe(false)
     const paused = { ...summaryRule, today: { status: 'paused' as const, until: '2026-12-03', run: null } }
     expect(canSkipToday(paused)).toBe(false)

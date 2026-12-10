@@ -98,9 +98,20 @@ export function romeToday(now: Date = new Date()): string {
   return now.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })
 }
 
+/**
+ * "da domani" when the next occurrence is tomorrow, otherwise "dal 14 dic"; `null` when the
+ * rule will not run again.
+ */
+function fromNext(next: string | null, now: Date): string | null {
+  if (!next) return null
+  const day = romeToday(new Date(next))
+  const tomorrow = romeToday(new Date(now.getTime() + 24 * 3600 * 1000))
+  return day === tomorrow ? 'da domani' : `dal ${formatDate(day)}`
+}
+
 /** What the rule does today, in Italian, for the list. */
 export function todayText(
-  rule: Pick<Rule, 'today' | 'enabled' | 'missing'>,
+  rule: Pick<Rule, 'today' | 'enabled' | 'missing' | 'created_at' | 'updated_at' | 'next'>,
   now: Date = new Date(),
 ): string {
   const today = rule.today
@@ -109,10 +120,26 @@ export function todayText(
       switch (today.run?.status) {
         case 'sent':
           return `inviato alle ${formatTime(today.run.updated_at)}`
-        case 'skipped':
-          return 'saltato oggi'
+        case 'skipped': {
+          // Created, or moved, after today's time: the scheduler skips today, but the user did not.
+          const at = new Date(today.at).getTime()
+          const changedAfter =
+            new Date(rule.created_at).getTime() > at || new Date(rule.updated_at).getTime() > at
+          return (changedAfter && fromNext(rule.next, now)) || 'saltato oggi'
+        }
         case 'failed':
           return 'invio non riuscito'
+        case 'searching':
+        case 'tracking':
+          return 'la sto seguendo'
+        case 'done':
+          return 'fatto per oggi'
+        case 'cancelled':
+          return 'corsa soppressa oggi'
+        case 'not_found':
+          return 'corsa non trovata oggi'
+        case 'stopped':
+          return 'non più seguita oggi'
         default:
           return `oggi alle ${formatTime(today.at)}`
       }
@@ -128,9 +155,14 @@ export function todayText(
   }
 }
 
-/** The rule can be skipped for today: it is on and today is one of its days. */
-export function canSkipToday(rule: Pick<Rule, 'today'>): boolean {
-  return rule.today.status === 'due'
+/**
+ * The rule can be skipped for today: it is on, today is one of its days, and today's
+ * occurrence has not started. Once it has (a summary sent, a run being followed), skipping
+ * would change nothing, or leave a followed run behind (see the backlog).
+ */
+export function canSkipToday(rule: Pick<Rule, 'today'>, now: Date = new Date()): boolean {
+  const today = rule.today
+  return today.status === 'due' && today.run === null && new Date(today.at).getTime() > now.getTime()
 }
 
 /** A rule paused or turned off can be resumed. */
