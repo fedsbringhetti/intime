@@ -372,16 +372,85 @@ async fn tests_a_summary_now_and_logs_it_without_a_run() {
     assert_eq!(log[0]["sent_at"], "2026-11-05T06:00:00Z");
 }
 
+/// Thursday 29 October 2026, 17:18:53 in Rome: five minutes before the first 67 of the
+/// stop 39 fixture.
+const BEFORE_FIXTURE: i64 = common::STOP_39_FIRST_DEPARTURE - 300;
+
+fn tracking_of(line: &str, time: &str) -> Value {
+    let mut rule = tracking();
+    rule["config"]["line"] = json!(line);
+    rule["config"]["scheduled_time"] = json!(time);
+    rule
+}
+
+async fn test_tracking(line: &str, time: &str) -> (Value, Value, common::TestApp) {
+    use wiremock::ResponseTemplate;
+    let (app, server) = synced_app_at(at_timestamp(BEFORE_FIXTURE)).await;
+    let stop_39 = ResponseTemplate::new(200).set_body_json(common::fixture("stop_39.json"));
+    upstream_with_stop_39(&server, stop_39).await;
+    // Days (saturday only) do not matter to the test.
+    create(&app.router, tracking_of(line, time)).await;
+    let (status, sent) = send(&app.router, Method::POST, "/api/rules/1/test", None).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    let (_, log) = get(&app.router, "/api/notifications").await;
+    // Keep the server alive until the request is done.
+    drop(server);
+    (sent, log, app)
+}
+
+fn at_timestamp(timestamp: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp(timestamp, 0).unwrap()
+}
+
+async fn assert_nothing_written(app: &common::TestApp) {
+    let (_, runs) = get(&app.router, "/api/rules/1/runs").await;
+    assert_eq!(runs, json!({"runs": []}));
+    let (_, trackings) = get(&app.router, "/api/trackings").await;
+    assert_eq!(trackings["trackings"], json!([]));
+}
+
 #[tokio::test]
-async fn test_refuses_tracking_rules_unknown_rules_and_upstream_failures() {
+async fn test_sends_the_reminder_of_todays_run_of_a_tracking_rule() {
+    let (sent, log, app) = test_tracking("67", "17:24").await;
+
+    assert_eq!(sent["title"], "⏰ Il 67 delle 17:24 passa tra 5 minuti");
+    assert_eq!(sent["body"], "17:23 · Porta Nuova (39)");
+    let log = log["notifications"].as_array().unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["kind"], "reminder");
+    assert_eq!(log[0]["rule_id"], 1);
+    assert_eq!(log[0]["url"], "/notifiche/regole/1");
+    assert_nothing_written(&app).await;
+}
+
+#[tokio::test]
+async fn test_falls_back_to_the_next_departure_of_the_line() {
+    // 08:05 is nowhere near any 67 of the fixture.
+    let (sent, log, app) = test_tracking("67", "08:05").await;
+
+    assert_eq!(sent["title"], "⏰ Il 67 passa tra 5 minuti");
+    assert_eq!(sent["body"], "17:23 · Porta Nuova (39)");
+    assert_eq!(log["notifications"][0]["kind"], "reminder");
+    assert_nothing_written(&app).await;
+}
+
+#[tokio::test]
+async fn test_says_when_the_line_has_no_departure() {
+    let (sent, log, app) = test_tracking("35", "08:05").await;
+
+    assert_eq!(sent["title"], "🔕 Nessun passaggio della linea 35");
+    assert_eq!(sent["body"], "Porta Nuova (39)");
+    assert_eq!(log["notifications"].as_array().unwrap().len(), 1);
+    assert_nothing_written(&app).await;
+}
+
+#[tokio::test]
+async fn test_refuses_unknown_rules_and_reports_upstream_failures() {
     use wiremock::ResponseTemplate;
     let (app, server) = synced_app_at(at(THURSDAY_MORNING)).await;
     create(&app.router, tracking()).await;
     create(&app.router, summary()).await;
 
-    let (status, body) = send(&app.router, Method::POST, "/api/rules/1/test", None).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["error"]["code"], "not_a_summary");
     let (status, body) = send(&app.router, Method::POST, "/api/rules/9/test", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "rule_not_found");
@@ -389,9 +458,12 @@ async fn test_refuses_tracking_rules_unknown_rules_and_upstream_failures() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     upstream_with_stop_39(&server, ResponseTemplate::new(500)).await;
-    let (status, body) = send(&app.router, Method::POST, "/api/rules/2/test", None).await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
-    assert_eq!(body["error"]["code"], "upstream_error");
+    for id in [1, 2] {
+        let uri = format!("/api/rules/{id}/test");
+        let (status, body) = send(&app.router, Method::POST, &uri, None).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(body["error"]["code"], "upstream_error");
+    }
     let (_, log) = get(&app.router, "/api/notifications").await;
     assert_eq!(log, json!({"notifications": []}));
 }

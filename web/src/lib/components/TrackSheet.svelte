@@ -4,6 +4,7 @@
   import { describeDelayLong } from '../lines'
   import { navigate } from '../navigation.svelte'
   import { pathOf } from '../router'
+  import { newRuleUrlFromDeparture } from '../rules'
   import {
     DEFAULT_DELAY,
     DEFAULT_REMINDERS,
@@ -50,6 +51,14 @@
       failure = errorText(error)
       sending = false
     }
+  }
+
+  /** Every day instead of this run only: the rule editor, filled in from the sheet. */
+  function createRule(event: MouseEvent) {
+    event.preventDefault()
+    const path = newRuleUrlFromDeparture(departure, stop, reminders, delay)
+    onclose()
+    navigate(path)
   }
 
   function onKey(event: KeyboardEvent) {
@@ -116,6 +125,9 @@
   <button type="button" class="primary" onclick={submit} disabled={sending}>
     Avvisami per questa corsa
   </button>
+  <a class="rule" href={newRuleUrlFromDeparture(departure, stop, reminders, delay)} onclick={createRule}>
+    Tutti i giorni? Crea una regola
+  </a>
   <button type="button" class="close" onclick={onclose}>Annulla</button>
 </div>
 
@@ -297,6 +309,16 @@
     margin: 0;
     font-size: var(--size-caption);
     color: var(--danger);
+  }
+
+  .rule {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+    color: var(--accent);
+    font-size: var(--size-secondary);
+    font-weight: 600;
   }
 
   .close {

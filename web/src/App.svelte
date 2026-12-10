@@ -7,6 +7,7 @@
   import Info from './screens/Info.svelte'
   import Near from './screens/Near.svelte'
   import Notifications from './screens/Notifications.svelte'
+  import RuleEditor from './screens/RuleEditor.svelte'
   import NotFound from './screens/NotFound.svelte'
   import Search from './screens/Search.svelte'
   import Stop from './screens/Stop.svelte'
@@ -36,6 +37,14 @@
   {:else if navigation.route.name === 'tracking'}
     {#key navigation.route.id}
       <Tracking id={navigation.route.id} />
+    {/key}
+  {:else if navigation.route.name === 'rule-new'}
+    {#key navigation.route.prefill}
+      <RuleEditor id={null} prefill={navigation.route.prefill} />
+    {/key}
+  {:else if navigation.route.name === 'rule'}
+    {#key navigation.route.id}
+      <RuleEditor id={navigation.route.id} />
     {/key}
   {:else if navigation.route.name === 'info'}
     <Info />

@@ -301,18 +301,7 @@ fn reminder(
         label(input.config),
         minutes_text(smallest)
     );
-    let body = format!(
-        "{}{} · {}",
-        hm(expected),
-        if departure.source == Source::Scheduled {
-            " (orario)".to_owned()
-        } else if departure.delay_seconds >= 60 {
-            format!(", +{}", departure.delay_seconds / 60)
-        } else {
-            String::new()
-        },
-        input.stop
-    );
+    let body = reminder_body(departure, expected, input.stop);
     push(
         state,
         notices,
@@ -322,6 +311,62 @@ fn reminder(
         body,
         now,
     );
+}
+
+/// `08:05, +2 · Porta Nuova (39)`.
+fn reminder_body(departure: &Departure, expected: DateTime<Utc>, stop: &str) -> String {
+    format!(
+        "{}{} · {}",
+        hm(expected),
+        if departure.source == Source::Scheduled {
+            " (orario)".to_owned()
+        } else if departure.delay_seconds >= 60 {
+            format!(", +{}", departure.delay_seconds / 60)
+        } else {
+            String::new()
+        },
+        stop
+    )
+}
+
+/// The message of `POST /api/rules/{id}/test` on a recurring tracking rule: the reminder it
+/// would send for today's run (the scheduler's matching, `at` = today's `scheduled_time`) or,
+/// when that run is not in the list, passed or cancelled, for the next departure of the line.
+/// With no such departure, a notice saying so. Returns `(title, body)`.
+pub fn test_message(
+    config: &TrackConfig,
+    at: DateTime<Utc>,
+    stop: &str,
+    departures: &[Departure],
+    now: DateTime<Utc>,
+) -> (String, String) {
+    let usable = |departure: &&Departure| !departure.canceled && departure.expected.to_utc() >= now;
+    let todays = search(config, at, departures).filter(usable);
+    let (departure, title_label) = match todays {
+        Some(departure) => (Some(departure), label(config)),
+        None => (
+            departures
+                .iter()
+                .filter(|departure| departure.line.eq_ignore_ascii_case(&config.line))
+                .filter(usable)
+                .min_by_key(|departure| departure.expected),
+            format!("Il {}", config.line),
+        ),
+    };
+    match departure {
+        Some(departure) => {
+            let expected = departure.expected.to_utc();
+            let minutes = u32::try_from((expected - now).num_minutes()).unwrap_or(0);
+            (
+                format!("⏰ {title_label} passa tra {}", minutes_text(minutes)),
+                reminder_body(departure, expected, stop),
+            )
+        }
+        None => (
+            format!("🔕 Nessun passaggio della linea {}", config.line),
+            stop.to_owned(),
+        ),
+    }
 }
 
 /// A late run, from a real-time source, is told once and again every 3 more minutes.
