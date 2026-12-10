@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
 use tokio::time::MissedTickBehavior;
 
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
         schedule::local_date,
     },
     stops::{LineRef, StopIndex},
-    time::Clock,
+    time::{Clock, TIME_ZONE},
 };
 
 pub mod store;
@@ -163,6 +163,35 @@ pub async fn summary_notification(
         url: label.url(),
         tag: Some(format!("rule-{}", rule.id)),
     }))
+}
+
+/// The reminder a recurring tracking rule would send now, for `POST /api/rules/{id}/test`.
+/// `None` when the rule is not a tracking rule.
+pub async fn track_test_notification(
+    departures: &dyn DepartureSource,
+    stops: &StopIndex,
+    rule: &Rule,
+    now: DateTime<Utc>,
+) -> Result<Option<Notification>, Arc<DeparturesError>> {
+    let RuleConfig::Track(config) = &rule.config else {
+        return Ok(None);
+    };
+    let fetched = departures.departures(&rule.stop_id).await?;
+    let label = stop_label(stops, &rule.stop_id, Some(&fetched)).await;
+    let today = now.with_timezone(&TIME_ZONE).date_naive();
+    let at = TIME_ZONE
+        .from_local_datetime(&today.and_time(config.scheduled_time))
+        .earliest()
+        .map_or(now, |at| at.to_utc());
+    let stop_text = format!("{} ({})", label.name, label.code);
+    let (title, body) =
+        tracking::test_message(config, at, &stop_text, &fetched.data.departures, now);
+    Ok(Some(fit_payload(Notification {
+        title,
+        body,
+        url: format!("/notifiche/regole/{}", rule.id),
+        tag: Some(format!("track-{}", rule.id)),
+    })))
 }
 
 /// `4 → Falchera 07:43 (+2) tra 3'`; no padding, bodies are not monospace.

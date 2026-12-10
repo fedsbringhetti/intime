@@ -24,7 +24,9 @@ use crate::{
         schedule::{Day, local_date},
         weekdays,
     },
-    scheduler::{SummaryError, send_and_log, store::RuleRun, summary_notification},
+    scheduler::{
+        SummaryError, send_and_log, store::RuleRun, summary_notification, track_test_notification,
+    },
     stops::StopInfo,
 };
 
@@ -335,7 +337,8 @@ pub async fn resume(
 }
 
 /// Sends the summary now, whatever its days, pause or `enabled` (decision 11): it is logged in
-/// the notifications but writes no run. Tracking rules answer 422.
+/// the notifications but writes no run. A tracking rule sends the reminder it would send for
+/// its run today, or for the next departure of its line.
 pub async fn test(
     State(state): State<AppState>,
     id: Result<Path<i64>, PathRejection>,
@@ -343,17 +346,30 @@ pub async fn test(
     let Path(id) = id.map_err(|err| ApiError::InvalidRequest(err.body_text()))?;
     let rule = find(&state, id).await?;
     let now = state.clock.now();
-    let notification = summary_notification(state.departures.as_ref(), &state.stops, &rule, now)
-        .await
-        .map_err(|err| match err {
-            SummaryError::NotSummary => ApiError::NotSummary(id),
-            SummaryError::Upstream(err) => err.into(),
-        })?;
+    let (notification, kind) = match &rule.config {
+        RuleConfig::Summary(_) => {
+            let notification =
+                summary_notification(state.departures.as_ref(), &state.stops, &rule, now)
+                    .await
+                    .map_err(|err| match err {
+                        SummaryError::NotSummary => ApiError::Internal,
+                        SummaryError::Upstream(err) => err.into(),
+                    })?;
+            (notification, "summary")
+        }
+        RuleConfig::Track(_) => {
+            let notification =
+                track_test_notification(state.departures.as_ref(), &state.stops, &rule, now)
+                    .await?
+                    .ok_or(ApiError::Internal)?;
+            (notification, "reminder")
+        }
+    };
     let (notification, report) = send_and_log(
         state.notifier.as_ref(),
         &state.scheduler,
         Some(id),
-        "summary",
+        kind,
         notification,
         now,
     )

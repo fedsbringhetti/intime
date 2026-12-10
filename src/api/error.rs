@@ -33,8 +33,6 @@ pub enum ApiError {
     TripNotFound(String),
     /// The departure is cancelled or already gone.
     TripNotTrackable(String),
-    /// The action exists only for summary rules.
-    NotSummary(i64),
     UpstreamTimeout,
     Upstream(String),
     /// The stop index has not been synced yet.
@@ -90,11 +88,6 @@ impl ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "trip_not_trackable",
                 message,
-            ),
-            Self::NotSummary(id) => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "not_a_summary",
-                format!("Rule {id} is not a summary rule"),
             ),
             Self::UpstreamTimeout => (
                 StatusCode::GATEWAY_TIMEOUT,

@@ -299,13 +299,13 @@ Deletes it (204). Its log of notifications is kept, without the link to the rule
 curl -s -H "$AUTH" -X POST "$BASE/api/rules/1/test"
 ```
 
-Sends the summary of a summary rule now, whatever its days, pause or `enabled`, and records it in the log; it writes no run, so the real one still goes out. The answer is the one of the notification test plus what was sent:
+Sends now what the rule would send, whatever its days, pause or `enabled`, and records it in the log; it writes no run and no tracking, so the real one still goes out. A summary rule sends its summary. A tracking rule sends the reminder for today's run (found as the scheduler does, with today's `scheduled_time`) or, if that run is not in the list, for the next departure of its line (`⏰ Il 67 passa tra 7 minuti`); with no departure of the line, `🔕 Nessun passaggio della linea 67` and the stop. The notification kind in the log is `summary` or `reminder`. The answer is the one of the notification test plus what was sent:
 
 ```json
 {"channel": "webpush", "sent": 1, "removed": 0, "failed": 0, "title": "🚌 Casa → lavoro — Porta Nuova (39)", "body": "9B → Falchera 07:43 (+2) tra 3'"}
 ```
 
-`422` `not_a_summary` for a tracking rule; `404` `rule_not_found`; `502` or `504` when the departures cannot be read.
+`404` `rule_not_found`; `502` or `504` when the departures cannot be read.
 
 ```bash
 curl -s -H "$AUTH" "$BASE/api/rules/1/runs"
@@ -364,9 +364,12 @@ The notifications go out through the scheduler (see [architecture](../architectu
 
 ### In the web app
 
-- **Stop screen**: a departure that is not cancelled is a button. It opens the sheet "Avvisami" with the run (line, destination, times, delay, source), the reminders (15, 10, 5 or 2 minutes before; 10 and 5 on) and the delay threshold (1–15 minutes, 3 by default). "Avvisami per questa corsa" starts the tracking and opens its page. Not offered while the departures shown are old (offline). There is no "Tutti i giorni?" link yet: recurring trackings have no editor until step 7.
+- **Stop screen**: a departure that is not cancelled is a button. It opens the sheet "Avvisami" with the run (line, destination, times, delay, source), the reminders (15, 10, 5 or 2 minutes before; 10 and 5 on) and the delay threshold (1–15 minutes, 3 by default). "Avvisami per questa corsa" starts the tracking and opens its page. Not offered while the departures shown are old (offline). "Tutti i giorni? Crea una regola" opens the rule editor with the same stop, line, scheduled time, reminders and delay threshold.
 - **Live page** `/corsa/{id}`: "Parte tra N min", expected and scheduled time, delay, "Previsione GTT · aggiornata alle HH:MM", the assigned vehicle and its stops away when known, the notifications sent and those planned ("in programma", the delay alert "solo se succede"), and "Smetti di seguire". It reloads every 15 seconds while visible; a tracking that no longer exists shows "Corsa non più seguita". A notification opens this page.
 - **Notifiche**: "Corse seguite" lists the trackings in progress (line, destination, stop, expected time, "ogni giorno" for recurring ones), each opening its page; the section is absent when there are none.
+- **Notifiche, "Regole"**: one card per rule with its name, kind, stop, days, time and what it does today ("oggi alle 7:40", "inviato alle 7:40", "salta oggi", "in pausa fino al 3 dic", "spenta", "oggi festivo"). The switch turns the rule on or off; "Salta oggi" pauses it until today, "Riprendi" ends a pause. Tapping the card opens the editor; "Nuova regola" opens an empty one.
+- **Rule editor** `/notifiche/regole/nuova` and `/notifiche/regole/{id}`: kind (only for a new rule: "Riepilogo" or "Segui una corsa"), name, stop (searched as in Cerca), days ("Feriali", "Tutti"), time, "Salta i festivi"; for a summary the lines (none: all), the window and the number of departures; for a tracking the line, the reminders and the delay threshold. Tolerance and the start of tracking keep their values (defaults for a new rule). "Prova adesso" sends the test above and shows what was sent; "Elimina" asks for a confirmation. The new-rule page accepts `kind`, `stop`, `line`, `time`, `reminders` and `delay` in the query, which the sheet uses.
+- **Notifiche, "Inviate"**: the last 20 notifications of the log, with title, text and time; one that reached no device says so.
 
 ## Push notifications
 
@@ -476,7 +479,6 @@ Always `{"error": {"code": "...", "message": "..."}}`:
 | 404 | `stop_not_found`, `favorite_not_found`, `rule_not_found` | unknown stop, favorite or rule (one-off trackings are not rules) |
 | 404 | `tracking_not_found` | `/api/trackings/{id}` for an id that is not a tracking |
 | 404 | `trip_not_found` | `POST /api/trackings`: the run is not in the stop's departures |
-| 422 | `not_a_summary` | `POST /api/rules/{id}/test` on a tracking rule |
 | 422 | `trip_not_trackable` | `POST /api/trackings`: the run is cancelled or already departed |
 | 500 | `internal_error` | database problem (details in the logs) |
 | 502 | `upstream_error` | upstream error and no recent data to fall back on |
