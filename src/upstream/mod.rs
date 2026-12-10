@@ -29,6 +29,9 @@ pub enum UpstreamError {
     /// Usually means the upstream schema changed and our queries need fixing.
     #[error("upstream GraphQL error: {0}")]
     GraphQl(String),
+    /// The upstream rejects our queries as invalid: its schema changed. Not retried.
+    #[error("upstream schema error: {0}")]
+    Schema(String),
     #[error("invalid upstream response: {0}")]
     InvalidResponse(String),
 }
@@ -66,6 +69,28 @@ struct GraphQlResponse<T> {
 #[derive(Deserialize)]
 struct GraphQlError {
     message: String,
+    #[serde(default, rename = "errorType")]
+    error_type: Option<String>,
+    #[serde(default)]
+    extensions: Option<GraphQlExtensions>,
+}
+
+#[derive(Deserialize)]
+struct GraphQlExtensions {
+    #[serde(default)]
+    classification: Option<String>,
+}
+
+impl GraphQlError {
+    fn is_validation(&self) -> bool {
+        const VALIDATION: &str = "ValidationError";
+        self.error_type.as_deref() == Some(VALIDATION)
+            || self
+                .extensions
+                .as_ref()
+                .and_then(|ext| ext.classification.as_deref())
+                == Some(VALIDATION)
+    }
 }
 
 impl UpstreamClient {
@@ -110,6 +135,17 @@ impl UpstreamClient {
         Ok(data.stop)
     }
 
+    /// A light query to check that the upstream answers; its outcome is recorded in `health`
+    /// like any call.
+    pub async fn probe(&self) -> Result<(), UpstreamError> {
+        // The probe only asks for `feeds`: its success proves nothing about a schema problem in
+        // our other queries, so it must not clear one.
+        let keep_schema_error = self.health.snapshot().schema_error;
+        self.run_query::<serde_json::Value>(queries::PROBE, json!({}), None, keep_schema_error)
+            .await
+            .map(|_| ())
+    }
+
     /// Every stop of every feed, with the lines serving it (about 19,000 stops, 5 MB).
     pub async fn all_stops(&self) -> Result<Vec<types::IndexStop>, UpstreamError> {
         let data: types::AllStopsData = self
@@ -134,6 +170,17 @@ impl UpstreamClient {
         variables: serde_json::Value,
         timeout: Option<Duration>,
     ) -> Result<T, UpstreamError> {
+        self.run_query(query, variables, timeout, false).await
+    }
+
+    /// `skip_success` leaves a success unrecorded (failures are always recorded).
+    async fn run_query<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        variables: serde_json::Value,
+        timeout: Option<Duration>,
+        skip_success: bool,
+    ) -> Result<T, UpstreamError> {
         let mut result = self.send_query(query, &variables, timeout).await;
         if let Err(err) = &result
             && err.is_transient()
@@ -144,6 +191,7 @@ impl UpstreamClient {
         }
 
         match &result {
+            Ok(_) if skip_success => {}
             Ok(_) => self.health.record_success(Utc::now()),
             Err(err) => self.health.record_failure(Utc::now(), err),
         }
@@ -172,14 +220,20 @@ impl UpstreamClient {
 
         // GraphQL errors come with HTTP 500, so look at the body before the status.
         match serde_json::from_slice::<GraphQlResponse<T>>(&body) {
-            Ok(response) if !response.errors.is_empty() => Err(UpstreamError::GraphQl(
-                response
+            Ok(response) if !response.errors.is_empty() => {
+                let schema = response.errors.iter().any(GraphQlError::is_validation);
+                let message = response
                     .errors
                     .into_iter()
                     .map(|err| err.message)
                     .collect::<Vec<_>>()
-                    .join("; "),
-            )),
+                    .join("; ");
+                Err(if schema {
+                    UpstreamError::Schema(message)
+                } else {
+                    UpstreamError::GraphQl(message)
+                })
+            }
             _ if !status.is_success() => Err(UpstreamError::Status(status.as_u16())),
             Ok(GraphQlResponse {
                 data: Some(data), ..
@@ -204,6 +258,7 @@ mod tests {
         assert!(!UpstreamError::Status(404).is_transient());
         assert!(!UpstreamError::Timeout.is_transient());
         assert!(!UpstreamError::GraphQl("bad".into()).is_transient());
+        assert!(!UpstreamError::Schema("bad".into()).is_transient());
         assert!(!UpstreamError::InvalidResponse("bad".into()).is_transient());
     }
 }

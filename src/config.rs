@@ -16,10 +16,13 @@ const DEFAULT_GTT_TRIP_UPDATES_CACHE_SECS: &str = "20";
 const DEFAULT_GTT_ALERTS_POLL_SECS: &str = "300";
 const DEFAULT_SCHEDULER_TICK_SECS: &str = "15";
 const DEFAULT_MISSED_RUN_GRACE_MINUTES: &str = "5";
+const DEFAULT_UPSTREAM_DOWN_ALERT_MINUTES: &str = "5";
 const DEFAULT_GTT_GTFS_URL: &str = "https://www.gtt.to.it/open_data/gtt_gtfs.zip";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
+    /// How long a source must keep failing before a health alert is sent.
+    pub upstream_down_alert: Duration,
     pub bind_addr: SocketAddr,
     pub upstream_url: reqwest::Url,
     pub upstream_timeout: Duration,
@@ -71,6 +74,18 @@ impl Config {
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let (vapid_private_key, vapid_subject) = parse_vapid(&lookup)?;
         Ok(Self {
+            upstream_down_alert: Duration::from_secs(
+                60 * parse_with(
+                    &lookup,
+                    "UPSTREAM_DOWN_ALERT_MINUTES",
+                    DEFAULT_UPSTREAM_DOWN_ALERT_MINUTES,
+                    |value| match value.parse::<u64>() {
+                        Ok(minutes @ 1..=120) => Ok(minutes),
+                        Ok(_) => Err("must be from 1 to 120".to_owned()),
+                        Err(err) => Err(err.to_string()),
+                    },
+                )?,
+            ),
             bind_addr: parse_or_default(&lookup, "BIND_ADDR", DEFAULT_BIND_ADDR)?,
             upstream_url: parse_or_default(&lookup, "UPSTREAM_URL", DEFAULT_UPSTREAM_URL)?,
             upstream_timeout: Duration::from_secs(parse_or_default(
@@ -489,5 +504,18 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn upstream_down_alert_minutes_is_bounded() {
+        assert_eq!(
+            config_from(&[]).unwrap().upstream_down_alert,
+            Duration::from_secs(300)
+        );
+        let config = config_from(&[("UPSTREAM_DOWN_ALERT_MINUTES", "120")]).unwrap();
+        assert_eq!(config.upstream_down_alert, Duration::from_secs(7200));
+        for bad in ["0", "121", "x"] {
+            assert!(config_from(&[("UPSTREAM_DOWN_ALERT_MINUTES", bad)]).is_err());
+        }
     }
 }

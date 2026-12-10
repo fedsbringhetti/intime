@@ -428,7 +428,22 @@ The log of what the scheduler and `POST /api/rules/{id}/test` sent, newest first
 {"notifications": [{"id": 7, "rule_id": 1, "rule_name": "Casa → lavoro", "kind": "summary", "title": "🚌 Casa → lavoro — Porta Nuova (39)", "body": "9B → Falchera 07:43 (+2) tra 3'", "url": "/fermata/39", "channel": "webpush", "sent": 1, "removed": 0, "failed": 0, "sent_at": "2026-11-05T06:40:02Z"}]}
 ```
 
-`kind` is `summary` (also the "Riepilogo non disponibile" notice) or `alert` (a new GTT alert at the rule's stop). `rule_name` is `null` when the rule was deleted.
+`kind` is `summary` (also the "Riepilogo non disponibile" notice), `alert` (a new GTT alert at the rule's stop), `reminder`, `delay`, `cancelled` or `not_found` (a tracked run), or `system` (the health notifications below, with `rule_id` `null`). `rule_name` is `null` when the rule was deleted or for `system`.
+
+### Health notifications
+
+The service tells every device when a source of data stops working, once per episode, and again when it works again (kind `system`, opening `/info`; the recovery replaces the alert on the phone):
+
+| Source | Alert after | Alert | Recovery |
+|--------|-------------|-------|----------|
+| Muoversi a Torino (OpenTripPlanner) | failures spanning `UPSTREAM_DOWN_ALERT_MINUTES` (5) | ⚠️ Orari non disponibili | ✅ Orari di nuovo disponibili |
+| Muoversi a Torino, schema | at once, when it refuses our queries (GraphQL `ValidationError`) | 🛠️ Muoversi a Torino è cambiato | ✅ Orari di nuovo disponibili |
+| GTT predictions (trip updates) | failures spanning `UPSTREAM_DOWN_ALERT_MINUTES` | ℹ️ Previsioni GTT non disponibili | ℹ️ Previsioni GTT di nuovo disponibili |
+| GTT alerts feed | failures spanning `UPSTREAM_DOWN_ALERT_MINUTES` | ℹ️ Avvisi GTT non disponibili | ℹ️ Avvisi GTT di nuovo disponibili |
+| Stop index sync | 24 hours of failures | ⚠️ Aggiornamento fermate non riuscito | ✅ Fermate aggiornate |
+| GTT static data | 24 hours of failures | ℹ️ Dati GTT non aggiornati | ℹ️ Dati GTT aggiornati |
+
+A single failure is not enough: there must be another one at least that long after the first, so GTT's predictions, read only when departures are looked at, never alert while nobody uses them. When Muoversi a Torino has had no request for 5 minutes, a light query (`{ feeds { feedId } }`) checks it. GTT's sources are not watched when GTT's data is off. The state is kept in memory: after a restart while a source is still down, the alert is sent again once the delay has passed. `/api/status` shows `failing_since` for each source: when the current run of failures started, `null` when it works.
 
 ## Status and health
 
@@ -442,13 +457,13 @@ curl -s "$BASE/health"
 curl -s -H "$AUTH" "$BASE/api/status"
 ```
 
-Version, current time, `upstream` (`ok`, last success, last failure and error, consecutive failures), `stop_index` (`synced_at`, `count`) and `gtt`. The first place to look when something seems wrong.
+Version, current time, `upstream` (`ok`, last success, last failure and error, consecutive failures, `failing_since`), `stop_index` (`synced_at`, `count`) and `gtt`. The first place to look when something seems wrong.
 
 `gtt` is `null` when GTT's data is disabled (`GTT_REALTIME_URL` empty). Otherwise:
 
 ```json
 "gtt": {
-  "trip_updates": {"ok": true, "last_success": "2026-11-04T09:55:01Z", "last_failure": null, "last_error": null, "consecutive_failures": 0},
+  "trip_updates": {"ok": true, "last_success": "2026-11-04T09:55:01Z", "last_failure": null, "last_error": null, "consecutive_failures": 0, "failing_since": null},
   "feed": {"runs": 388, "newest_update": "2026-11-04T09:55:01Z"},
   "comparison": {"date": "2026-11-04", "used": 10, "mismatches": 0, "compared": 9, "median_difference_seconds": 185},
   "alerts": {

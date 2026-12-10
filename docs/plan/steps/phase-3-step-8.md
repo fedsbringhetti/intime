@@ -58,3 +58,14 @@ Scope (phase-3.md sections 8, 12, 14): notifications when OpenTripPlanner is dow
 |---|---|---|
 | `docs(plan)` | plan phase 3 step 8, health alerts | this file |
 | `feat(health)` | notify when upstreams fail and recover | code, tests, docs, chapter 21, phase-3.md |
+
+## Report (2026-12-10)
+
+**Built.** `failing_since` and `schema_error` in `HealthSnapshot`, `UpstreamError::Schema`, the probe, `src/health_alerts.rs` (pure `Monitor`, messages, task every 30 s), `sync_attempt` with the stop sync's own health, `UPSTREAM_DOWN_ALERT_MINUTES`. Checked: `just check`; by hand on a copy of the data folder with unreachable `UPSTREAM_URL` and `GTT_REALTIME_URL` and a 1-minute threshold: "⚠️ Orari non disponibili" and "ℹ️ Previsioni GTT non disponibili" logged once each, kind `system`, url `/info`, times in Rome. One Opus review found a real defect (a single failure counted as "down": GTT's trip updates are read only on demand) and a false recovery during a schema episode (the probe's success); fixed with a missing test for the stop sync; a second round on the fixes found them correct and one rare edge, now in the backlog.
+
+**Where the plan was wrong.**
+- "Down" needs failures that span the threshold, not only a first failure older than it.
+- The probe's success must not end a schema episode.
+- Recovery messages needed bodies, not only titles (short Italian bodies added by the implementer).
+
+**For the next work.** Recoveries cannot be tried by hand without a proxy in front of the real service (the state is in memory). The rare schema edge is in `docs/backlog.md`.

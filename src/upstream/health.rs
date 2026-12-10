@@ -19,6 +19,11 @@ pub struct HealthSnapshot {
     pub last_failure: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
     pub consecutive_failures: u32,
+    /// Time of the first failure after the last success; `None` while healthy.
+    pub failing_since: Option<DateTime<Utc>>,
+    /// The last failure was a schema problem (see `UpstreamError::Schema`).
+    #[serde(skip)]
+    pub schema_error: bool,
 }
 
 impl UpstreamHealth {
@@ -31,11 +36,17 @@ impl UpstreamHealth {
         state.ok = Some(true);
         state.last_success = Some(at);
         state.consecutive_failures = 0;
+        state.failing_since = None;
+        state.schema_error = false;
     }
 
     pub fn record_failure(&self, at: DateTime<Utc>, err: &UpstreamError) {
         let mut state = self.lock();
+        if state.ok != Some(false) {
+            state.failing_since = Some(at);
+        }
         state.ok = Some(false);
+        state.schema_error = matches!(err, UpstreamError::Schema(_));
         state.last_failure = Some(at);
         state.last_error = Some(err.to_string());
         state.consecutive_failures += 1;
@@ -65,6 +76,8 @@ mod tests {
         let state = health.snapshot();
         assert_eq!(state.ok, Some(false));
         assert_eq!(state.consecutive_failures, 2);
+        assert_eq!(state.failing_since, Some(t1), "first failure of the streak");
+        assert!(!state.schema_error);
         assert_eq!(state.last_failure, Some(t2));
         assert_eq!(
             state.last_error.as_deref(),
@@ -77,5 +90,14 @@ mod tests {
         assert_eq!(state.consecutive_failures, 0);
         assert_eq!(state.last_success, Some(t2));
         assert_eq!(state.last_failure, Some(t2), "kept for diagnosis");
+        assert_eq!(state.failing_since, None);
+
+        let t3 = DateTime::from_timestamp(3, 0).unwrap();
+        health.record_failure(t3, &UpstreamError::Schema("bad field".into()));
+        let state = health.snapshot();
+        assert_eq!(state.failing_since, Some(t3), "a new streak starts");
+        assert!(state.schema_error);
+        health.record_success(t3);
+        assert!(!health.snapshot().schema_error);
     }
 }

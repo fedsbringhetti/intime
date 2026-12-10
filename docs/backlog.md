@@ -43,3 +43,7 @@ Tracking alerts only on delay (`delay_alert_minutes`). A run that comes much ear
 ## Followed runs show a grey line badge
 
 The "Corse seguite" list and the live page draw the line with `<LineBadge mode={null}>` (`web/src/screens/Notifications.svelte`, `web/src/screens/Tracking.svelte`), so it is grey, while the stop page colours it by vehicle type: the tracking API carries no mode. Seen in the screenshots of the Phase 3 screens (2026-12-10). Fix: add the route's mode to `GET /api/trackings` (from the stop index or the departure) and pass it to the badge.
+
+## A network failure during a schema episode can end it falsely
+
+During a schema episode a successful probe is not recorded (`UpstreamClient::probe`, `src/upstream/mod.rs`), but a probe that fails for another reason (network, timeout) records a failure that sets `schema_error` back to false (`record_failure`, `src/upstream/health.rs`). The next successful probe is then recorded and the monitor sends "✅ Orari di nuovo disponibili" while the queries that matter still fail; the next real query alerts the schema change again. Found in the second review of Phase 3 step 8 (2026-12-10). Rare (a schema change and a network failure together); fixed by keeping `schema_error` until a real success.

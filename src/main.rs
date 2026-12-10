@@ -16,13 +16,14 @@ use intime::{
         alerts::{self, AlertsService},
         static_data::{self, GttStatic},
     },
+    health_alerts::{self, Sources},
     notify::{Notifier, log::LogNotifier, vapid::VapidKey, webpush::WebPushNotifier},
     push::{EndpointPolicy, SubscriptionStore},
     rules::RuleStore,
     scheduler::{self, Scheduler, store::SchedulerStore},
     stops::{StopIndex, sync},
     time::{Clock, SystemClock},
-    upstream::UpstreamClient,
+    upstream::{UpstreamClient, health::UpstreamHealth},
     web::WebAssets,
 };
 use tokio::net::TcpListener;
@@ -131,11 +132,13 @@ async fn serve(config: Config) -> ExitCode {
                 (Arc::new(LogNotifier), None)
             }
         };
+    let stop_sync_health = Arc::new(UpstreamHealth::default());
     sync::spawn(
         stops.clone(),
         upstream.clone(),
         clock.clone(),
         config.stops_sync_time,
+        stop_sync_health.clone(),
     );
     // GTT's static data only serves the alerts, which come with GTT's real-time feeds.
     let gtt_static = match (&gtt, &config.gtt_gtfs_url) {
@@ -180,7 +183,7 @@ async fn serve(config: Config) -> ExitCode {
     }
     let upstream_health = upstream.health();
     let departures = Arc::new(DeparturesService::new(
-        upstream,
+        upstream.clone(),
         gtt.clone(),
         config.departures_cache_ttl,
         clock.clone(),
@@ -198,6 +201,19 @@ async fn serve(config: Config) -> ExitCode {
         config.missed_run_grace,
     ));
     scheduler::spawn(scheduler, clock.clone(), config.scheduler_tick);
+    health_alerts::spawn(
+        Sources {
+            upstream,
+            stop_sync: stop_sync_health,
+            gtt_trip_updates: gtt.as_ref().map(|gtt| gtt.health()),
+            gtt_alerts: gtt.as_ref().map(|gtt| gtt.alerts_health()),
+            gtt_static: gtt_static.as_ref().map(|gtt_static| gtt_static.health()),
+        },
+        notifier.clone(),
+        scheduler_store.clone(),
+        clock.clone(),
+        config.upstream_down_alert,
+    );
 
     let state = AppState {
         departures,

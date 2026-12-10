@@ -5,6 +5,7 @@ pub mod departures;
 pub mod display_name;
 pub mod favorites;
 pub mod gtt;
+pub mod health_alerts;
 pub mod notify;
 pub mod push;
 pub mod rules;
