@@ -114,3 +114,4 @@ Checked by hand on 2026-11-12 in Chrome on the Mac: a summary two minutes ahead 
 
 - [Chapter 19](19-tracking.md) (step 6): the tick also evaluates tracking rules (`track_occurrence`), and the alerts already handled are kept per rule in `rule_notified_alerts` (the baseline in `notified_alerts` stays global).
 - [Chapter 20](20-rule-editor.md) (step 7): `/test` also sends tracking rules (the reminder of today's run); `not_a_summary` is gone.
+- [Chapter 22](22-delay-history.md) (step 9): the daily purge also deletes `observed_delays` rows older than a year.

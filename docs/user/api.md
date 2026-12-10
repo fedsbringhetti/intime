@@ -260,6 +260,7 @@ Missing numbers get their defaults, which are stored in the rule: a later change
 - `today.run` is how today's occurrence went, `null` while there is no run yet: `status` is `running` (being sent), `pending` (the upstream failed, retried until the grace ends), `sent`, `skipped` (found too late, or the rule was created or moved to a time already past) or `failed`.
 - `next` is the next occurrence from now, `null` when the rule is off. Times that do not exist when daylight saving starts move to the next valid minute (02:30 → 03:00); times that happen twice when it ends are the first one.
 - The days are calendar days in Rome: a rule on `sat` at `00:30` runs in the night between Friday and Saturday.
+- A tracking rule also has `delays`: how late its run usually is, computed with the rule's own `tolerance_minutes` (the object of [Past delays](#past-delays) without `recent`). Summaries have no such field. If the history cannot be read, the field is `null` and the rule is still listed.
 
 ```bash
 curl -s -H "$AUTH" "$BASE/api/rules"
@@ -312,6 +313,33 @@ curl -s -H "$AUTH" "$BASE/api/rules/1/runs"
 ```
 
 `{"runs": [...]}`: the last 30 runs of the rule, newest day first, each `{"rule_id", "date", "status", "due_at", "state", "updated_at"}` (`date` is the calendar day in Rome, `state` is `null` for summaries). `404` for an unknown rule.
+
+## Past delays
+
+```bash
+curl -s -H "$AUTH" "$BASE/api/delays?stop=39&line=67&time=08:05"
+```
+
+How late a run usually is, from the delays recorded when tracked runs ended (so only runs you tracked count). Runs are matched by stop, line and local time (Europe/Rome), never by trip, since trip ids change between days: those of the last 90 days whose scheduled time is within `tolerance` minutes of `time`, around midnight included. Runs whose real-time data was missing (`source` `scheduled`) are left out.
+
+| Parameter | Default | Notes |
+|-----------|---------|-------|
+| `stop` | | a code (`39`) or a full id (`gtt:39`) |
+| `line` | | the line, case-insensitive, at most 10 characters |
+| `time` | | `HH:MM`, the scheduled departure |
+| `tolerance` | 2 | minutes, 0-10 |
+
+```json
+{
+  "days": 12, "average_seconds": 95, "worst_seconds": 420, "on_time_days": 8,
+  "recent": [{"date": "2026-12-09", "delay_seconds": 60, "source": "gtt"}]
+}
+```
+
+- `days` counts the matching runs (two runs of one day within the tolerance count twice). `average_seconds` is rounded; `on_time_days` counts delays under 60 seconds, early runs included. Early runs have a negative `delay_seconds`.
+- `recent` lists the last 10, newest first. With no data `days` is 0, `average_seconds` and `worst_seconds` are `null` and `recent` is empty.
+- Errors: `400` `invalid_request` (bad `time`, `line` or `tolerance`), `404` `stop_not_found`.
+- Records older than a year are deleted every day.
 
 ## Tracking a run
 
@@ -369,6 +397,7 @@ The notifications go out through the scheduler (see [architecture](../architectu
 - **Notifiche**: "Corse seguite" lists the trackings in progress (line, destination, stop, expected time, "ogni giorno" for recurring ones), each opening its page; the section is absent when there are none.
 - **Notifiche, "Regole"**: one card per rule with its name, kind, stop, days, time and what it does today ("oggi alle 7:40", "inviato alle 7:40", "salta oggi", "in pausa fino al 3 dic", "spenta", "oggi festivo"; for a tracking rule "la sto seguendo", "fatto per oggi", "corsa soppressa oggi"). A rule created or moved after today's time says "da domani" (or "dal 14 dic" when the next day is later), not "saltato oggi". The switch turns the rule on or off; "Salta oggi" pauses it until today, and is shown only while today's time is still ahead and nothing has started; "Riprendi" ends a pause. Tapping the card opens the editor; "Nuova regola" opens an empty one.
 - **Rule editor** `/notifiche/regole/nuova` and `/notifiche/regole/{id}`: kind (only for a new rule: "Riepilogo" or "Segui una corsa"), name, stop (searched as in Cerca), days ("Feriali", "Tutti"), time, "Salta i festivi"; for a summary the lines (none: all), the window and the number of departures; for a tracking the line, the reminders and the delay threshold. Tolerance and the start of tracking keep their values (defaults for a new rule). "Prova adesso" sends the test above and shows what was sent; "Elimina" asks for a confirmation. The new-rule page accepts `kind`, `stop`, `line`, `time`, `reminders` and `delay` in the query, which the sheet uses.
+- **Past delays**: the live page has a section "Di solito" ("In ritardo di 1:35 in media, al massimo 7 min · 12 giorni", "Di solito puntuale" under a minute) with a bar for each of the last 10 days, from `/api/delays` with the run's stop, line and scheduled time and the default tolerance; with fewer than 3 days it says "Ancora pochi dati (2 giorni)", with none it is absent. A tracking rule's card adds "di solito +2 min · 12 giorni" from 3 days on, computed with the rule's own time and tolerance, so the two can differ slightly when the rule's tolerance is not 2 or the run leaves a few minutes from the rule's time.
 - **Notifiche, "Inviate"**: the last 20 notifications of the log, with title, text and time; one that reached no device says so.
 
 ## Push notifications

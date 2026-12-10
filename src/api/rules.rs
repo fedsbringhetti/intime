@@ -17,6 +17,7 @@ use super::{
     stops::{check_range, resolve_stop_id},
 };
 use crate::{
+    delays::{self, DelayStats},
     departures::FETCH_WINDOW,
     notify::SendReport,
     rules::{
@@ -76,6 +77,9 @@ pub struct RuleView {
     today: Today,
     /// The next occurrence; `None` when the rule will not run again.
     next: Option<DateTime<Tz>>,
+    /// Past delays of the run, for tracking rules only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delays: Option<DelayStats>,
 }
 
 /// What the rule does today, and how today's run went (`None`: no run yet).
@@ -428,7 +432,24 @@ async fn view(state: &AppState, rule: Rule, index_ready: bool) -> Result<RuleVie
             status: run.status,
             updated_at: run.updated_at,
         });
+    let delays = match &rule.config {
+        RuleConfig::Track(track) => delays::lookup(
+            &state.scheduler,
+            &rule.stop_id,
+            &track.line,
+            track.scheduled_time,
+            track.tolerance_minutes,
+            now,
+        )
+        .await
+        // The history is a detail: a failure to read it must not hide the rules.
+        .map_err(|err| tracing::warn!("cannot read the delays of rule {}: {err}", rule.id))
+        .ok()
+        .map(|history| history.stats),
+        RuleConfig::Summary(_) => None,
+    };
     Ok(RuleView {
+        delays,
         today: Today {
             day: schedule.on(date),
             run,
