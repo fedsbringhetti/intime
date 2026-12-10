@@ -121,6 +121,22 @@ Renamed from `gtt-personal-api` to `intime`, the name of the app, on 2026-11-05:
 
 ---
 
+## Phase 5 — Vehicle map
+
+**Goal**: a map in the web app with the vehicles of a line or near a stop, moving in real time.
+
+Proposed on 2026-11-02 as a future idea; planned as Phase 5, after the first deployment, on 2026-11-16.
+
+- **Source**: `vehicle_position.aspx` from GTT open data (see Context): position, heading, run, line and vehicle number for about 450 urban vehicles; no speed and no current stop.
+- **Needs**: a map library and tiles in the web app; line shapes from OpenTripPlanner (pattern geometry) to draw the route, so `shapes.txt` is not needed.
+- **Limits**: urban network only; about a quarter of the vehicles have no run assigned; a few positions are minutes old and must be hidden or marked.
+
+Replaces the earlier idea of reading positions from the 5T MQTT broker at `wss://mapi.5t.torino.it/scre` (found on 2026-10-29 through InfomezziMap), dropped on 2026-11-02: it needs the `Origin` of muoversiatorino.it, while GTT publishes the same data openly.
+
+**Detailed plan**: to be written before the phase starts (`docs/plan/phase-5.md`), with mockups of the map screens approved first.
+
+---
+
 ## Future ideas
 
 Not planned in any phase yet.
@@ -136,16 +152,6 @@ A "leave now" alert needs the walking time to the stop: entered by hand, estimat
 ### Multiple users
 
 Separate accounts with their own favorites and rules. Cloudflare Access can already let several email addresses in, but they would share the same data today. The delay history is stored per run, so it would be shared by all users and more precise with more of them.
-
-### Vehicle map
-
-A map in the web app with the vehicles of a line or near a stop, moving in real time. Proposed on 2026-11-02, after choosing GTT's vehicle positions feed for trip tracking in Phase 3.
-
-- **Source**: `vehicle_position.aspx` from GTT open data (see Context): position, heading, run, line and vehicle number for about 450 urban vehicles; no speed and no current stop.
-- **Needs**: a map library and tiles in the web app; line shapes from OpenTripPlanner (pattern geometry) to draw the route, so `shapes.txt` is not needed.
-- **Limits**: urban network only; about a quarter of the vehicles have no run assigned; a few positions are minutes old and must be hidden or marked.
-
-Replaces the earlier idea of reading positions from the 5T MQTT broker at `wss://mapi.5t.torino.it/scre` (found on 2026-10-29 through InfomezziMap), dropped on 2026-11-02: it needs the `Origin` of muoversiatorino.it, while GTT publishes the same data openly.
 
 ### Lighter requests
 
