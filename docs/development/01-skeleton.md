@@ -177,3 +177,4 @@ The last command exits with code 1 and a message naming `BIND_ADDR`.
 - [Step 7](07-web-skeleton.md) gives the router a fallback that serves the web app, so an unknown path now gets the page instead of 404 (the test moved to `tests/web.rs`), renames the CI job to `rust` and adds a `frontend` job.
 - [Step 6](06-docker.md) adds the `healthcheck` subcommand to `main`.
 - The docs tooling ([Keeping the docs in sync](README.md#keeping-the-docs-in-sync)) adds a `Docs` step to CI that checks links and code excerpts.
+- On 2026-12-10 CI got a `changes` job (`scripts/ci-changes.sh`) so `rust` and `frontend` run only when their files change, the docs check moved to its own `docs` job, and a new push to a PR cancels the old run ([plan](../plan/steps/ci-skip-unchanged-jobs.md)).
