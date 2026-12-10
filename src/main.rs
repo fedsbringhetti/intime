@@ -174,8 +174,24 @@ async fn serve(config: Config) -> ExitCode {
         });
     }
 
-    if config.api_token.is_none() {
-        tracing::warn!("API_TOKEN is not set: /api/* is open to anyone who can reach the service");
+    let access = match &config.cf_access {
+        Some(cf) => match api::access::AccessVerifier::for_team(&cf.team_domain, &cf.aud) {
+            Ok(verifier) => {
+                let verifier = Arc::new(verifier);
+                verifier.spawn();
+                Some(verifier)
+            }
+            Err(err) => {
+                tracing::error!("cannot set up Cloudflare Access: {err}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => None,
+    };
+    if config.api_token.is_none() && access.is_none() {
+        tracing::warn!(
+            "neither API_TOKEN nor CF_ACCESS_TEAM_DOMAIN/CF_ACCESS_AUD is set: /api/* is open to anyone who can reach the service"
+        );
     }
     let web = WebAssets::dist();
     if !web.is_built() {
@@ -231,6 +247,7 @@ async fn serve(config: Config) -> ExitCode {
         alerts,
         gtt_static,
         api_token: config.api_token.clone(),
+        access,
         clock,
         web,
     };

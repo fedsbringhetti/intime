@@ -20,7 +20,7 @@ Scope (phase-4.md sections 4, 6, 7): the backend accepts `/api/*` with a valid C
 3. **Key store** (`src/api/access.rs`): fetched at startup in the background (startup never waits or fails on it), refreshed every hour, and at once when a token names an unknown `kid` (at most once a minute, so bad tokens cannot flood Cloudflare). Until keys are available, Access tokens are refused; `API_TOKEN` still works (phase-4.md risks).
 4. **Check**: RS256 only; `kid` must match a key; `iss` = `https://<team domain>`; `aud` contains `CF_ACCESS_AUD`; `exp` in the future with 60 seconds of leeway; `nbf` if present. The email is logged at debug level only.
 5. **Middleware** `authorize` replaces `require_token`: allowed with a valid `Cf-Access-Jwt-Assertion` header **or** a valid bearer token; otherwise the same `401 unauthorized`. The Access cookie `CF_Authorization` is not read: Cloudflare always adds the header behind the tunnel. Installed when at least one of the two is configured; with neither, the API stays open and the startup warning names both.
-6. **Web app**: `request` uses `redirect: 'manual'`; a response of type `opaqueredirect` (Access sending the expired session to its login) reloads the page once, so the browser shows the Access login. Guarded by a `sessionStorage` flag so a redirect loop cannot reload forever (second time: the error card "Accesso scaduto: ricarica la pagina").
+6. **Web app**: `request` uses `redirect: 'manual'`; a response of type `opaqueredirect` (Access sending the expired session to its login) reloads the page once, so the browser shows the Access login. *Changed after the review (2026-12-10): a reload never reaches Cloudflare in the installed app, because the service worker answers every page from its cache; the app goes to `/accesso` instead, a path the service worker leaves to the network, which the server answers with `303` to `/` (Cloudflare shows its login there first when the session expired). Without `sessionStorage` the app does not navigate at all and shows the error.* Guarded by a `sessionStorage` flag so a redirect loop cannot reload forever (second time: the error card "Accesso scaduto: ricarica la pagina").
 7. **Docs**: `docs/user/configuration` (or the file that lists variables), `docs/user/deploy.md` (`.env` gains the two variables), `.env.example`, `docs/architecture.md`, chapter `docs/development/23-authorization.md`, `phase-4.md` step 1 marked done. ADR not needed: decision S was taken in the plan.
 
 ## Pitfalls
@@ -51,3 +51,13 @@ No file in common: in parallel. Docs by the session.
 | `docs(plan)` | plan phase 4 step 1, authorization | this file |
 | `feat(api)` | accept Cloudflare Access tokens | task 1, docs, chapter 23, phase-4.md |
 | `feat(web)` | reload when the Access session expires | task 2 |
+
+## Report (2026-12-10)
+
+**Built.** `AccessVerifier` (`src/api/access.rs`: keys from Cloudflare in the background, refresh every hour, sooner after failures, at most once a minute for an unknown `kid`; RS256, `kid`, issuer, audience, `exp`, `nbf`), the `authorize` middleware, `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`, the open `/accesso`, the web app's handling of an expired session. Checked: `just check`, `cargo build --release`; by hand with `API_TOKEN` and a made-up team (`example.cloudflareaccess.com`, whose keys Cloudflare does serve): 401 without or with a wrong credential, 200 with the bearer token, `/health` and `/` open, `/accesso` 303 to `/`. One Opus review focused on security: no way through; it found that the reload could never reach Cloudflare in the installed app (service worker), a reload loop without `sessionStorage`, a slow retry after a failed key fetch and missing tests; all fixed. No second round: none could let a request through.
+
+**Where the plan was wrong.**
+- Reloading the page does not reach Cloudflare: the service worker serves every page from its cache. `/accesso` replaces it.
+- The team domain is now required to be Cloudflare's (`.cloudflareaccess.com`).
+
+**For the next work (step 2, deployment).** Check with a real Access application: the header reaches the container through Nginx Proxy Manager, the AUD tag, an expired session going through `/accesso`. Add `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` to the server's `.env`. The test keys under `tests/fixtures/access/` may be flagged by a secret scanner.

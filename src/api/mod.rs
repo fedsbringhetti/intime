@@ -19,6 +19,7 @@ use crate::{
     web::{self, WebAssets},
 };
 
+pub mod access;
 mod alerts;
 pub mod auth;
 mod delays;
@@ -55,8 +56,10 @@ pub struct AppState {
     pub alerts: Option<Arc<AlertsService>>,
     /// GTT's static data, for `/api/status`; `None` when disabled.
     pub gtt_static: Option<GttStatic>,
-    /// When set, every `/api/*` route requires it as a bearer token.
+    /// When set, `/api/*` accepts it as a bearer token.
     pub api_token: Option<auth::ApiToken>,
+    /// When set, `/api/*` accepts a valid Cloudflare Access JWT.
+    pub access: Option<Arc<access::AccessVerifier>>,
     pub clock: Arc<dyn Clock>,
     /// The web app, served for every GET that is not an API route.
     pub web: WebAssets,
@@ -104,8 +107,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/notifications", get(notifications::list))
         .route("/api/notifications/test", post(notifications::test));
-    if let Some(token) = state.api_token.clone() {
-        api = api.route_layer(middleware::from_fn_with_state(token, auth::require_token));
+    if state.api_token.is_some() || state.access.is_some() {
+        let authorizer = auth::Authorizer {
+            token: state.api_token.clone(),
+            access: state.access.clone(),
+        };
+        api = api.route_layer(middleware::from_fn_with_state(authorizer, auth::authorize));
     }
 
     // `/health` stays open: the Docker health check has no token. The web app is open too: it
@@ -113,7 +120,21 @@ pub fn router(state: AppState) -> Router {
     let web = state.web;
     Router::new()
         .route("/health", get(health::health))
+        .route("/accesso", get(access_login))
         .merge(api)
         .with_state(state)
         .fallback_service(get(web::serve).with_state(web))
+}
+
+/// Where the web app sends the browser when Cloudflare Access redirects an API call (expired
+/// session). Cloudflare intercepts this path at the edge and shows its login; afterwards the
+/// browser lands here and goes back to the app. Always `/`: no parameter, so no open redirect.
+async fn access_login() -> impl axum::response::IntoResponse {
+    (
+        axum::http::StatusCode::SEE_OTHER,
+        [
+            (axum::http::header::LOCATION, "/"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+    )
 }

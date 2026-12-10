@@ -4,7 +4,9 @@ Environment variables, all optional. In Docker they go in `.env` (see `.env.exam
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `API_TOKEN` | unset | bearer token for `/api/*`; unset means open (a warning is logged) |
+| `API_TOKEN` | unset | bearer token for `/api/*` (scripts, `curl`); with neither this nor Cloudflare Access set, the API is open (a warning is logged) |
+| `CF_ACCESS_TEAM_DOMAIN` | unset | Cloudflare Access team domain, e.g. `myteam.cloudflareaccess.com` (must end with `.cloudflareaccess.com`; no `https://`, no path); set together with `CF_ACCESS_AUD`, or neither |
+| `CF_ACCESS_AUD` | unset | the AUD tag of the Access application; requests carrying a valid `Cf-Access-Jwt-Assertion` for it are let through |
 | `BIND_ADDR` | `0.0.0.0:8080` | listen address |
 | `DATA_DIR` | `data` (`/data` in Docker) | SQLite database folder |
 | `STOPS_SYNC_TIME` | `04:00` | nightly stop sync, Europe/Rome |

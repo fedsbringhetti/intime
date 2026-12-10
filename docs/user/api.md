@@ -16,7 +16,7 @@ Paths outside `/api/*` and `/health` serve the web app. All API responses are JS
 
 ## Authentication
 
-If `API_TOKEN` is set, every `/api/*` request needs the header `Authorization: Bearer <token>`. `/health` never does. The examples below assume:
+When `API_TOKEN` or Cloudflare Access (`CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`) is set, every `/api/*` request needs either the header `Authorization: Bearer <token>` or a valid Cloudflare Access token in `Cf-Access-Jwt-Assertion`, which Cloudflare adds by itself after its login; otherwise `401 unauthorized`. The Access token is checked against Cloudflare's public keys (RS256, issuer `https://<team domain>`, audience the AUD tag, not expired); the keys are loaded in the background at startup and every hour, so right after a start Access tokens may be refused for a moment while the bearer token always works. `/health` and the web app's files never need either. In the web app, when the Access session has expired (Cloudflare answers an API call with a redirect to its login) the app goes once to `/accesso`, which Cloudflare intercepts to show its login and which the server answers with `303` to `/`; if that happens again, or the browser has no `sessionStorage`, it says "Accesso scaduto: ricarica la pagina". `CF_ACCESS_TEAM_DOMAIN` must end with `.cloudflareaccess.com`. The examples below assume:
 
 ```bash
 export BASE=http://localhost:8100
