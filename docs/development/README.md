@@ -26,7 +26,8 @@ Read the chapters in order the first time: each builds on the previous ones. Cod
 | 16 | [Rules](16-rules.md): summaries and trackings with typed config, holidays and Easter, occurrences across daylight saving and midnight, CRUD API with pause and resume | 3 | [#23](https://github.com/fedsbringhetti/intime/pull/23) |
 | 17 | [Web Push](17-web-push.md): VAPID keys, encrypted and signed pushes, subscriptions, the `Notifier` interface, the Notifiche screen, the service worker's `push` and `notificationclick` | 3 | [#24](https://github.com/fedsbringhetti/intime/pull/24) |
 | 18 | [Scheduler and summaries](18-scheduler.md): the tick, `rule_runs` and idempotency, missed runs, the summary message, new alerts once, the notifications log, `POST /api/rules/{id}/test` | 3 | [#28](https://github.com/fedsbringhetti/intime/pull/28) |
-| 19 | [Trip tracking](19-tracking.md): the pure `step`, reminders and delay and cancellation alerts, the vehicle from trip updates, one-off and recurring trackings, `/api/trackings`, the Avvisami sheet and the live page, alerts per rule | 3 | this PR |
+| 19 | [Trip tracking](19-tracking.md): the pure `step`, reminders and delay and cancellation alerts, the vehicle from trip updates, one-off and recurring trackings, `/api/trackings`, the Avvisami sheet and the live page, alerts per rule | 3 | [#30](https://github.com/fedsbringhetti/intime/pull/30) |
+| 20 | [Rules in the web app](20-rule-editor.md): `/test` for tracking rules, the rules list and editor on Notifiche, "Crea una regola" from the sheet, the log of sent notifications | 3 | this PR |
 
 The planning that came before the code is in [../plan/](../plan/phase-1.md); the overall picture is in [../architecture.md](../architecture.md).
 

@@ -20,6 +20,17 @@ import {
   deleteTracking,
   getTracking,
   getTrackings,
+  createRule,
+  deleteRule,
+  getNotificationLog,
+  getRule,
+  getRules,
+  pauseRule,
+  resumeRule,
+  setRuleEnabled,
+  testRule,
+  updateRule,
+  type RuleInput,
 } from './api'
 
 function respond(status: number, body: unknown) {
@@ -202,5 +213,84 @@ describe('errorText', () => {
       'Server non raggiungibile. Riprova tra poco.',
     )
     expect(errorText(new ApiError(502, 'upstream_error', ''))).toMatch(/orari non risponde/)
+  })
+})
+
+describe('rules', () => {
+  const input: RuleInput = {
+    name: 'Casa',
+    kind: 'summary',
+    stop: 'gtt:39',
+    days: ['mon', 'fri'],
+    skip_holidays: true,
+    config: { time: '07:40', lines: [], window_minutes: 30, max_departures: 6 },
+  }
+
+  it('lists and reads rules', async () => {
+    let fetch = respond(200, { rules: [{ id: 1 }] })
+    expect(await getRules()).toEqual([{ id: 1 }])
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules')
+    fetch = respond(200, { id: 3 })
+    await getRule(3)
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules/3')
+  })
+
+  it('creates and updates with the whole body', async () => {
+    let fetch = respond(201, { id: 1 })
+    await createRule(input)
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules')
+    expect(fetch.mock.calls[0][1].method).toBe('POST')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(input)
+    fetch = respond(200, { id: 1 })
+    await updateRule(1, input)
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules/1')
+    expect(fetch.mock.calls[0][1].method).toBe('PATCH')
+  })
+
+  it('turns a rule on or off', async () => {
+    const fetch = respond(200, { id: 1 })
+    await setRuleEnabled(1, false)
+    expect(fetch.mock.calls[0][1].method).toBe('PATCH')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ enabled: false })
+  })
+
+  it('pauses until a date, or without a body', async () => {
+    let fetch = respond(200, { id: 1 })
+    await pauseRule(1, '2026-12-10')
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules/1/pause')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ until: '2026-12-10' })
+    fetch = respond(200, { id: 1 })
+    await pauseRule(1)
+    expect(fetch.mock.calls[0][1].body).toBeUndefined()
+  })
+
+  it('resumes, tests and deletes', async () => {
+    let fetch = respond(200, { id: 1 })
+    await resumeRule(1)
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules/1/resume')
+    expect(fetch.mock.calls[0][1].method).toBe('POST')
+
+    fetch = respond(200, { channel: 'log', sent: 0, removed: 0, failed: 0, title: 't', body: 'b' })
+    expect((await testRule(1)).title).toBe('t')
+    expect(fetch.mock.calls[0][0]).toBe('/api/rules/1/test')
+
+    fetch = respond(204, null)
+    await expect(deleteRule(1)).resolves.toBeUndefined()
+    expect(fetch.mock.calls[0][1].method).toBe('DELETE')
+  })
+
+  it('explains an unknown rule', async () => {
+    respond(404, { error: { code: 'rule_not_found', message: 'no' } })
+    const error = await getRule(9).catch((e: unknown) => e)
+    expect(errorText(error)).toBe('Questa regola non esiste più.')
+  })
+
+})
+
+describe('notification log', () => {
+  it('asks for the last rows', async () => {
+    const fetch = respond(200, { notifications: [{ id: 7 }] })
+    expect(await getNotificationLog(20)).toEqual([{ id: 7 }])
+    expect(fetch.mock.calls[0][0]).toBe('/api/notifications?limit=20')
   })
 })

@@ -18,6 +18,58 @@ describe('tracking route', () => {
   })
 })
 
+describe('rule routes', () => {
+  it('reads and writes /notifiche/regole/{id}', () => {
+    expect(matchRoute('/notifiche/regole/3', '', prod)).toEqual({ name: 'rule', id: '3' })
+    expect(matchRoute('/notifiche/regole/3/', '', prod)).toEqual({ name: 'rule', id: '3' })
+    expect(matchRoute('/notifiche/regole/abc', '', prod)).toEqual({ name: 'not-found' })
+    expect(matchRoute('/notifiche/regole', '', prod)).toEqual({ name: 'not-found' })
+    expect(pathOf({ name: 'rule', id: '3' })).toBe('/notifiche/regole/3')
+  })
+
+  it('reads the new rule route with and without a prefill', () => {
+    expect(matchRoute('/notifiche/regole/nuova', '', prod)).toEqual({
+      name: 'rule-new',
+      prefill: {},
+    })
+    expect(
+      matchRoute(
+        '/notifiche/regole/nuova',
+        '?kind=track&stop=gtt:39&line=9B&time=07:40&reminders=10,5&delay=3',
+        prod,
+      ),
+    ).toEqual({
+      name: 'rule-new',
+      prefill: {
+        kind: 'track',
+        stop: 'gtt:39',
+        line: '9B',
+        time: '07:40',
+        reminders: [10, 5],
+        delay: 3,
+      },
+    })
+  })
+
+  it('writes the prefill back', () => {
+    const route: Route = {
+      name: 'rule-new',
+      prefill: { kind: 'track', stop: 'gtt:39', line: '9B', time: '07:40', reminders: [10, 5], delay: 3 },
+    }
+    expect(pathOf(route)).toBe(
+      '/notifiche/regole/nuova?kind=track&stop=gtt:39&line=9B&time=07:40&reminders=10,5&delay=3',
+    )
+    expect(pathOf({ name: 'rule-new', prefill: {} })).toBe('/notifiche/regole/nuova')
+    const url = new URL(pathOf(route), 'http://localhost')
+    expect(matchRoute(url.pathname, url.search, prod)).toEqual(route)
+  })
+
+  it('belongs to the Notifiche tab', () => {
+    expect(tabOf({ name: 'rule', id: '1' }, 'home')).toBe('notifications')
+    expect(tabOf({ name: 'rule-new', prefill: {} }, 'search')).toBe('notifications')
+  })
+})
+
 describe('matchRoute', () => {
   it('reads the main screens', () => {
     expect(matchRoute('/', '', prod)).toEqual({ name: 'home' })

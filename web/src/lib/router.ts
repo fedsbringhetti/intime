@@ -3,6 +3,8 @@
  * without a browser; `navigation.svelte.ts` connects them to the address bar.
  */
 
+import { parsePrefill, prefillQuery, type RulePrefill } from './rules'
+
 export type Route =
   | { name: 'home' }
   | { name: 'search'; query: string }
@@ -13,6 +15,10 @@ export type Route =
   | { name: 'notifications' }
   /** The live page of a followed run, `/corsa/12`. */
   | { name: 'tracking'; id: string }
+  /** The editor of a new rule, `/notifiche/regole/nuova?kind=track&stop=...` (prefilled). */
+  | { name: 'rule-new'; prefill: RulePrefill }
+  /** The editor of a saved rule, `/notifiche/regole/3`. */
+  | { name: 'rule'; id: string }
   | { name: 'info' }
   | { name: 'design' }
   | { name: 'not-found' }
@@ -54,6 +60,9 @@ export function matchRoute(pathname: string, search: string, options: RouteOptio
       return { name: 'not-found' }
     }
   }
+  if (path === '/notifiche/regole/nuova') return { name: 'rule-new', prefill: parsePrefill(search) }
+  const rule = /^\/notifiche\/regole\/(\d+)$/.exec(path)
+  if (rule) return { name: 'rule', id: rule[1] }
   const tracking = /^\/corsa\/(\d+)$/.exec(path)
   if (tracking) return { name: 'tracking', id: tracking[1] }
   return { name: 'not-found' }
@@ -89,6 +98,10 @@ export function pathOf(route: Route): string {
       return '/notifiche'
     case 'tracking':
       return `/corsa/${encodeURIComponent(route.id)}`
+    case 'rule-new':
+      return `/notifiche/regole/nuova${prefillQuery(route.prefill)}`
+    case 'rule':
+      return `/notifiche/regole/${encodeURIComponent(route.id)}`
     case 'info':
       return '/info'
     case 'design':
@@ -110,6 +123,10 @@ export function tabOf(route: Route, previous: Tab): Tab {
     case 'favorites':
     case 'notifications':
       return route.name
+    // The rule editor belongs to Notifiche, even when opened by address.
+    case 'rule-new':
+    case 'rule':
+      return 'notifications'
     default:
       return previous
   }

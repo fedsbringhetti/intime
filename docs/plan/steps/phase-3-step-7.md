@@ -57,3 +57,14 @@ The two have no file in common and run in parallel. Docs chapter and the rest of
 | `docs(plan)` | plan phase 3 step 7, rules in the web app | this file |
 | `feat(api)` | test tracking rules | task 1, its docs |
 | `feat(web)` | rules list and editor, notifications log | task 2, chapter 20, user docs, phase-3.md |
+
+## Report (2026-12-10)
+
+**Built.** `/test` for tracking rules (`test_message`, `track_test_notification`; `not_a_summary` removed), the "Regole" and "Inviate" sections of Notifiche, `RuleEditor.svelte` at `/notifiche/regole/nuova` and `/notifiche/regole/{id}`, "Crea una regola" in the sheet, `lib/rules.ts` with its tests. Checked: `just check`; by hand in the browser pane on a copy of the data folder (summary created, skipped today, tested, deleted; a tracking rule created from the sheet, tested with `curl`, tracked by the scheduler with its delay alert in "Inviate"). One Opus review: four small findings (delay threshold clamped to 15 on edit, server messages shown on every screen, "salta oggi" read as a pause, a stale comment), fixed with three found by hand (line breaks in bodies, two unlabeled fields, card padding). No second round: nothing could lose data or crash.
+
+**Where the plan was wrong.**
+- The mockups could not be opened (the design canvas needs the claude.ai login): the screens follow the textual description and need the user's look.
+- The prefill also carries `reminders` and `delay`, and the card actions are two buttons, not a menu.
+- The fallback title of the test drops "delle HH:MM", and the texts reuse the real reminder's wording ("Il 4 delle 8:05 passa tra 7 minuti").
+
+**For the next work.** The editor shows "inviato" and similar texts from `today.run`; step 9 adds the delays line to tracking cards. A service worker update kept the old assets until reload during the manual check: expected PWA behavior (the update banner), worth remembering when checking by hand.

@@ -391,6 +391,163 @@ export function deleteTracking(id: number | string): Promise<void> {
   return request(`/api/trackings/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
 }
 
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+export type RuleKind = 'summary' | 'track'
+
+/** `config` of a summary rule (`SummaryConfig` in `src/rules/mod.rs`). */
+export interface SummaryConfig {
+  /** `HH:MM`, Europe/Rome. */
+  time: string
+  /** Empty means all lines. */
+  lines: string[]
+  window_minutes: number
+  max_departures: number
+}
+
+/** `config` of a tracking rule (`TrackConfig` in `src/rules/mod.rs`). */
+export interface TrackConfig {
+  line: string
+  /** `HH:MM`, Europe/Rome. */
+  scheduled_time: string
+  tolerance_minutes: number
+  watch_from_minutes: number
+  /** Longest first. */
+  alert_before_minutes: number[]
+  delay_alert_minutes: number
+  /** One-off trackings only; never sent back. */
+  trip_id?: string
+}
+
+/** What a rule does today (`Day` in `src/rules/schedule.rs`). */
+export type RuleDay =
+  | { status: 'due'; at: string }
+  | { status: 'not_scheduled' }
+  | { status: 'holiday'; holiday: string }
+  /** `until` is a date `YYYY-MM-DD`, that day included. */
+  | { status: 'paused'; until: string }
+  | { status: 'disabled' }
+
+export type RuleToday = RuleDay & {
+  /** `null` while today has no run yet. */
+  run: { status: 'running' | 'pending' | 'sent' | 'skipped' | 'failed'; updated_at: string } | null
+}
+
+interface RuleBase {
+  id: number
+  name: string
+  enabled: boolean
+  stop_id: string
+  days: Weekday[]
+  skip_holidays: boolean
+  /** Date `YYYY-MM-DD`, that day included. */
+  paused_until: string | null
+  created_at: string
+  updated_at: string
+  /** `null` when the stop is not in the index (see `missing`). */
+  stop: StopInfo | null
+  missing: boolean
+  today: RuleToday
+  /** Next occurrence; `null` when the rule is off. */
+  next: string | null
+}
+
+/** A rule as `GET /api/rules` returns it (`RuleView` in `src/api/rules.rs`). */
+export type Rule = RuleBase &
+  ({ kind: 'summary'; config: SummaryConfig } | { kind: 'track'; config: TrackConfig })
+
+/** Body of `POST /api/rules`, and of `PATCH /api/rules/{id}` (which replaces `config` whole). */
+export type RuleInput = {
+  name: string
+  /** Code (`39`) or full id (`gtt:39`). */
+  stop: string
+  days: Weekday[]
+  skip_holidays: boolean
+} & (
+  | { kind: 'summary'; config: SummaryConfig }
+  | { kind: 'track'; config: Omit<TrackConfig, 'trip_id'> }
+)
+
+/** Response of `POST /api/rules/{id}/test`: the notification test plus what was sent. */
+export interface RuleTestResult extends TestNotificationResult {
+  title: string
+  body: string
+}
+
+/** A row of `GET /api/notifications` (the log of what was sent). */
+export interface NotificationRecord {
+  id: number
+  /** `null` when the rule was deleted. */
+  rule_id: number | null
+  rule_name: string | null
+  kind: string
+  title: string
+  body: string
+  url: string
+  channel: string
+  /** Devices reached; 0 means none was. */
+  sent: number
+  removed: number
+  failed: number
+  sent_at: string
+}
+
+export async function getRules(signal?: AbortSignal): Promise<Rule[]> {
+  return (await get<{ rules: Rule[] }>('/api/rules', signal)).rules
+}
+
+export function getRule(id: number | string, signal?: AbortSignal): Promise<Rule> {
+  return get(`/api/rules/${encodeURIComponent(String(id))}`, signal)
+}
+
+export function createRule(body: RuleInput): Promise<Rule> {
+  return request('/api/rules', { method: 'POST', body })
+}
+
+export function updateRule(id: number | string, body: RuleInput): Promise<Rule> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}`, { method: 'PATCH', body })
+}
+
+/** Turns a rule on or off. */
+export function setRuleEnabled(id: number | string, enabled: boolean): Promise<Rule> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: { enabled },
+  })
+}
+
+export function deleteRule(id: number | string): Promise<void> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
+}
+
+/** Skips the rule up to `until` (`YYYY-MM-DD`, included); without it the rule is turned off. */
+export function pauseRule(id: number | string, until?: string): Promise<Rule> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}/pause`, {
+    method: 'POST',
+    body: until === undefined ? undefined : { until },
+  })
+}
+
+/** Turns the rule on and ends its pause. */
+export function resumeRule(id: number | string): Promise<Rule> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}/resume`, { method: 'POST' })
+}
+
+/** Sends the rule's notification now, whatever its days or pause. */
+export function testRule(id: number | string): Promise<RuleTestResult> {
+  return request(`/api/rules/${encodeURIComponent(String(id))}/test`, { method: 'POST' })
+}
+
+/** The log of sent notifications, newest first. */
+export async function getNotificationLog(
+  limit: number,
+  signal?: AbortSignal,
+): Promise<NotificationRecord[]> {
+  const params = new URLSearchParams({ limit: String(limit) })
+  return (
+    await get<{ notifications: NotificationRecord[] }>(`/api/notifications?${params}`, signal)
+  ).notifications
+}
+
 /**
  * How a stop is written in the app's paths: the bare code for GTT (`/fermata/39`), the
  * full id for other companies, whose codes would clash with GTT's.
@@ -436,6 +593,8 @@ export function errorText(error: unknown): string {
       return 'Questa corsa non si trova più.'
     case 'push_disabled':
       return 'Le notifiche non sono attive sul server.'
+    case 'rule_not_found':
+      return 'Questa regola non esiste più.'
     default:
       return `Qualcosa non ha funzionato (${error.status || error.code}). Riprova.`
   }

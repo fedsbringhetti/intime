@@ -1,6 +1,18 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { errorText, getTrackings, sendTestNotification, type TrackingSummary } from '../lib/api'
+  import {
+    errorText,
+    getNotificationLog,
+    getRules,
+    getTrackings,
+    pauseRule,
+    resumeRule,
+    sendTestNotification,
+    setRuleEnabled,
+    type NotificationRecord,
+    type Rule,
+    type TrackingSummary,
+  } from '../lib/api'
   import ErrorCard from '../lib/components/ErrorCard.svelte'
   import Icon from '../lib/components/Icon.svelte'
   import ScreenHeader from '../lib/components/ScreenHeader.svelte'
@@ -8,6 +20,17 @@
   import SkeletonRows from '../lib/components/SkeletonRows.svelte'
   import { displayName, formatTime } from '../lib/format'
   import { enablePush, loadPush, type PushState, type PushStatus } from '../lib/push'
+  import {
+    canResume,
+    canSkipToday,
+    formatDays,
+    formatLogTime,
+    kindLabel,
+    notDelivered,
+    romeToday,
+    ruleTime,
+    todayText,
+  } from '../lib/rules'
 
   /** `null` while the state is being read. */
   let mode = $state<PushState | null>(null)
@@ -44,6 +67,53 @@
     }
   }
   onMount(loadTrackings)
+
+  /** The rules; `null` while loading. A failure shows a retry, never hides the rest. */
+  let rules = $state<Rule[] | null>(null)
+  let rulesFailure = $state<string | null>(null)
+  /** The rule an action is running on, and the failure of the last action. */
+  let busyRule = $state<number | null>(null)
+  let actionFailure = $state<string | null>(null)
+  async function loadRules() {
+    rulesFailure = null
+    try {
+      rules = await getRules()
+    } catch (error) {
+      rulesFailure = errorText(error)
+    }
+  }
+  onMount(loadRules)
+
+  /** Runs an action on a rule and puts the rule it answers with in the list. */
+  async function act(rule: Rule, action: () => Promise<Rule>) {
+    if (busyRule !== null) return
+    busyRule = rule.id
+    actionFailure = null
+    try {
+      const updated = await action()
+      rules = (rules ?? []).map((item) => (item.id === updated.id ? updated : item))
+    } catch (error) {
+      actionFailure = errorText(error)
+    } finally {
+      busyRule = null
+    }
+  }
+
+  const toggle = (rule: Rule) =>
+    act(rule, () => (rule.enabled ? setRuleEnabled(rule.id, false) : resumeRule(rule.id)))
+  const skipToday = (rule: Rule) => act(rule, () => pauseRule(rule.id, romeToday()))
+  const resume = (rule: Rule) => act(rule, () => resumeRule(rule.id))
+
+  /** The last notifications sent; failing to read them never hides the rest. */
+  let log = $state<NotificationRecord[]>([])
+  async function loadLog() {
+    try {
+      log = await getNotificationLog(20)
+    } catch {
+      log = []
+    }
+  }
+  onMount(loadLog)
 
   // Not a button of its own: a screen that opens must never ask for permission, only a tap.
   onMount(load)
@@ -176,6 +246,90 @@
   </section>
 {/if}
 
+<section class="rules" aria-labelledby="rules-h">
+  <h2 id="rules-h" class="section">Regole</h2>
+  {#if rulesFailure}
+    <ErrorCard message={rulesFailure} retry={loadRules} />
+  {:else if rules === null}
+    <div class="card"><SkeletonRows count={2} /></div>
+  {:else}
+    {#if rules.length === 0}
+      <p class="card empty">
+        Nessuna regola. Una regola ti manda un riepilogo delle partenze a un orario fisso, o segue
+        ogni giorno la stessa corsa.
+      </p>
+    {:else}
+      <ul class="card">
+        {#each rules as rule (rule.id)}
+          <li class:off={!rule.enabled}>
+            <div class="rule">
+              <a class="rule-link" href="/notifiche/regole/{rule.id}">
+                <span class="mid">
+                  <span class="head">{rule.name}</span>
+                  <span class="sub">
+                    {kindLabel(rule.kind)} · {rule.stop ? displayName(rule.stop.name) : 'fermata non più disponibile'}
+                  </span>
+                  <span class="sub">
+                    {formatDays(rule.days)} · {ruleTime(rule)} · {todayText(rule)}
+                  </span>
+                </span>
+                <Icon name="forward" size={16} stroke={2.6} />
+              </a>
+              <button
+                type="button"
+                class="switch"
+                role="switch"
+                aria-checked={rule.enabled}
+                aria-label="Attiva {rule.name}"
+                disabled={busyRule !== null}
+                onclick={() => toggle(rule)}
+              >
+                <span class="knob"></span>
+              </button>
+            </div>
+            {#if canSkipToday(rule) || canResume(rule)}
+              <div class="rule-actions">
+                {#if canSkipToday(rule)}
+                  <button type="button" class="link" disabled={busyRule !== null} onclick={() => skipToday(rule)}>
+                    Salta oggi
+                  </button>
+                {/if}
+                {#if canResume(rule)}
+                  <button type="button" class="link" disabled={busyRule !== null} onclick={() => resume(rule)}>
+                    Riprendi
+                  </button>
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if actionFailure}<p class="problem" role="alert">{actionFailure}</p>{/if}
+    <a class="new" href="/notifiche/regole/nuova">Nuova regola</a>
+  {/if}
+</section>
+
+{#if log.length > 0}
+  <section class="log" aria-labelledby="log-h">
+    <h2 id="log-h" class="section">Inviate</h2>
+    <ul class="card">
+      {#each log as record (record.id)}
+        <li class="entry">
+          <span class="entry-head">
+            <span class="head">{record.title}</span>
+            <span class="when">{formatLogTime(record.sent_at)}</span>
+          </span>
+          <span class="sub body">{record.body}</span>
+          {#if notDelivered(record)}
+            <span class="undelivered">Non è arrivata su nessun dispositivo</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
 <style>
   .section {
     margin: 0 0 8px;
@@ -183,7 +337,9 @@
     font-weight: 700;
   }
 
-  .followed ul {
+  .followed ul,
+  .rules ul,
+  .log ul {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -224,6 +380,139 @@
   .when {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  .rules,
+  .log {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rules .section,
+  .log .section {
+    margin: 0;
+  }
+
+  .empty {
+    padding: 16px var(--gutter);
+    font-size: var(--size-secondary);
+    color: var(--text-2);
+  }
+
+  .rules li {
+    padding: 0 var(--gutter);
+  }
+
+  .rule {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rule-link {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 72px;
+    color: var(--text);
+  }
+
+  li.off .mid {
+    opacity: 0.6;
+  }
+
+  .rule-actions {
+    display: flex;
+    gap: 16px;
+    padding-bottom: 6px;
+  }
+
+  .link {
+    height: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: var(--size-secondary);
+    font-weight: 600;
+  }
+
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 51px;
+    height: 31px;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--fill);
+  }
+
+  .switch[aria-checked='true'] {
+    background: var(--on-time);
+  }
+
+  .knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.15s;
+  }
+
+  .switch[aria-checked='true'] .knob {
+    transform: translateX(20px);
+  }
+
+  .new {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 50px;
+    border-radius: var(--radius-field);
+    background: var(--fill);
+    color: var(--accent);
+    font-size: var(--size-body);
+    font-weight: 600;
+  }
+
+  .entry {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px var(--gutter);
+  }
+
+  .entry-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .entry-head .head {
+    min-width: 0;
+  }
+
+  .entry-head .when {
+    flex-shrink: 0;
+    font-size: var(--size-secondary);
+    font-weight: 400;
+    color: var(--text-2);
+  }
+
+  .body {
+    white-space: pre-line;
+  }
+
+  .undelivered {
+    font-size: var(--size-caption);
+    color: var(--late);
   }
 
   .device {
