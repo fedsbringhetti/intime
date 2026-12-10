@@ -391,6 +391,17 @@ export function deleteTracking(id: number | string): Promise<void> {
   return request(`/api/trackings/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
 }
 
+/** Delays of the last 90 days for a line at a stop, around a scheduled time (`HH:MM`, Rome). */
+export function getDelays(
+  stop: string,
+  line: string,
+  time: string,
+  signal?: AbortSignal,
+): Promise<Delays> {
+  const params = new URLSearchParams({ stop, line, time })
+  return get(`/api/delays?${params}`, signal)
+}
+
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 export type RuleKind = 'summary' | 'track'
 
@@ -469,9 +480,24 @@ interface RuleBase {
   next: string | null
 }
 
+/** Past delays of a run at a stop (`GET /api/delays`); the averages are `null` with no days. */
+export interface Delays {
+  days: number
+  average_seconds: number | null
+  worst_seconds: number | null
+  /** Days with a delay under a minute, early runs included. */
+  on_time_days: number
+  /** Last 10 days, newest first; only on `/api/delays`, not on rules. */
+  recent: { date: string; delay_seconds: number; source: TrackingSource }[]
+}
+
 /** A rule as `GET /api/rules` returns it (`RuleView` in `src/api/rules.rs`). */
 export type Rule = RuleBase &
-  ({ kind: 'summary'; config: SummaryConfig } | { kind: 'track'; config: TrackConfig })
+  (
+    | { kind: 'summary'; config: SummaryConfig }
+    /** `delays` has no `recent` here. */
+    | { kind: 'track'; config: TrackConfig; delays?: Omit<Delays, 'recent'> }
+  )
 
 /** Body of `POST /api/rules`, and of `PATCH /api/rules/{id}` (which replaces `config` whole). */
 export type RuleInput = {

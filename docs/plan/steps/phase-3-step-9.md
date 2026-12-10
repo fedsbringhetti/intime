@@ -51,3 +51,13 @@ The two have no file in common and run in parallel; the web task follows the res
 | `docs(plan)` | plan phase 3 step 9, delay history | this file |
 | `feat(api)` | delay history of tracked runs | task 1, its docs |
 | `feat(web)` | past delays on the live page and on tracking rules | task 2, chapter 22, phase-3.md |
+
+## Report (2026-12-10)
+
+**Built.** `src/delays.rs` (matching by time of day in Rome on a circular day, statistics), `GET /api/delays`, `delays` on tracking rules, the yearly purge, "Di solito" on the live page and the line on tracking rule cards. Checked: `just check`; by hand on a copy of the data folder with recorded rows: `/api/delays`, the rule card ("di solito +2 min · 13 giorni", including a real run tracked during the step 7 check) and the live page with its bars. One Opus review: no defect; two small points taken (a history error must not fail the rules list; the card and the page may differ, now documented), one found by hand (bars all the same height, a CSS class clash).
+
+**Where the plan was wrong.**
+- The live page cannot use the rule's tolerance (the tracking detail does not carry it): it uses the default, and the difference is documented.
+- `/api/delays` answers `503 index_not_ready` before the first stop sync, as every endpoint that resolves a stop.
+
+**For the next work.** Phase 3's definition of done can now be checked as a whole; the `v0.3.0` release is the user's call. "oggi alle 11:01" stayed on a tracking rule's card after its run ended: fixed on 2026-12-10 in step 7 ("fatto per oggi").

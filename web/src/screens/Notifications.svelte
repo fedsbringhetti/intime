@@ -18,6 +18,7 @@
   import ScreenHeader from '../lib/components/ScreenHeader.svelte'
   import LineBadge from '../lib/components/LineBadge.svelte'
   import SkeletonRows from '../lib/components/SkeletonRows.svelte'
+  import { describeRuleDelays } from '../lib/delays'
   import { displayName, formatTime } from '../lib/format'
   import { enablePush, loadPush, type PushState, type PushStatus } from '../lib/push'
   import {
@@ -272,6 +273,9 @@
                   <span class="sub">
                     {formatDays(rule.days)} · {ruleTime(rule)} · {todayText(rule)}
                   </span>
+                  {#if rule.kind === 'track' && describeRuleDelays(rule.delays)}
+                    <span class="sub">{describeRuleDelays(rule.delays)}</span>
+                  {/if}
                 </span>
                 <Icon name="forward" size={16} stroke={2.6} />
               </a>

@@ -120,4 +120,4 @@ Use the `trip_id` of an urban departure 12 minutes away. In the web app (`npm ru
 
 ## Later changes
 
-None yet.
+- [Chapter 22](22-delay-history.md) (step 9): `observed_delays` is read by `/api/delays` and the tracking rules; the live page shows "Di solito".

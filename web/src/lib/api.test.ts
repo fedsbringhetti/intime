@@ -4,6 +4,7 @@ import {
   addFavorite,
   errorText,
   deletePushSubscription,
+  getDelays,
   getDepartures,
   getPushKey,
   savePushSubscription,
@@ -213,6 +214,21 @@ describe('errorText', () => {
       'Server non raggiungibile. Riprova tra poco.',
     )
     expect(errorText(new ApiError(502, 'upstream_error', ''))).toMatch(/orari non risponde/)
+  })
+})
+
+describe('delays', () => {
+  it('sends stop, line and time as query parameters', async () => {
+    const body = { days: 0, average_seconds: null, worst_seconds: null, on_time_days: 0, recent: [] }
+    const fetch = respond(200, body)
+    expect(await getDelays('39', '9B', '08:05')).toEqual(body)
+    expect(fetch.mock.calls[0][0]).toBe('/api/delays?stop=39&line=9B&time=08%3A05')
+  })
+
+  it('encodes a full stop id and a line with a plus', async () => {
+    const fetch = respond(200, {})
+    await getDelays('gtt:39', '68+', '23:59')
+    expect(fetch.mock.calls[0][0]).toBe('/api/delays?stop=gtt%3A39&line=68%2B&time=23%3A59')
   })
 })
 
