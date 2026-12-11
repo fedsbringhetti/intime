@@ -48,6 +48,7 @@ Written on 2026-12-11. Size: **medium** (CI job, release script, pre-release, th
 6. Expired session: in Access revoke the user's session (or delete the `CF_Authorization` cookie in a desktop browser), use the app: it goes through `/accesso`, shows the login, comes back.
 7. `docker compose restart`, and a reboot of the Orange Pi if the user agrees: back `healthy`, data kept.
 8. `docker stats --no-stream intime` at idle after the first sync: under 60 MB; the value goes into `deploy.md`.
+9. The morning after the first nightly sync (04:00, 04:10): `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' intime` gives `false 0` (128 MB limit); logs rotate (`logging` in the compose, added after the server pre-check of 2026-12-11).
 
 ## Pitfalls
 
@@ -73,7 +74,7 @@ Small items done by the session: `build-image.sh` (decision 6), the version bump
 
 - CI: the `docker` job passes on its PR and is skipped on a docs-only change; `just check` passes.
 - `federicosbringhetti/intime:0.4.0-rc1` on Docker Hub, `latest` still `0.3.0`.
-- Checks 1–8 pass; results in the report. Then step 3 (real phones).
+- Checks 1–9 pass; results in the report. Then step 3 (real phones).
 
 ## Commit split (proposed)
 
