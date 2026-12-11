@@ -20,18 +20,20 @@ Checked on the Mac in Chrome, where `localhost` allows Web Push (there is no Xco
 
 ### Definition of done
 
-- [ ] Every departure says where its time comes from (`gtt`, `otp`, `scheduled`); urban runs use GTT's prediction when it is fresh; with GTT's feed unreachable, departures still work from OpenTripPlanner.
-- [ ] The stop page in the web app shows the active alerts of the lines serving it; a new alert on a line of an active rule is notified once.
-- [ ] The live page of a tracked urban run shows whether a vehicle is assigned and how many stops away it is.
-- [ ] A Mon–Fri 7:40 summary rule sends a notification within 30 seconds of 7:40, never on Saturdays, Sundays or public holidays, and never twice on the same day, even after a restart.
-- [ ] Tapping a departure in the web app and choosing "avvisami" tracks that run today: reminders 10 and 5 minutes before the expected departure, an alert when the delay reaches 3 minutes, a single alert if it is cancelled or cannot be found.
-- [ ] A recurring tracking rule ("line 4 at 8:05 from stop X, Mon–Fri") does the same every matching day.
-- [ ] The live page of a tracked run shows the expected time and the countdown, updated while it is open.
-- [ ] Rules can be created, edited, paused, skipped for today, resumed, tested and deleted from the web app.
-- [ ] Notifications arrive in Chrome on the Mac (on real phones: Phase 4).
-- [ ] If the upstream is down for 5 minutes there is one alert, and one notification when it recovers.
-- [ ] Scheduling is correct across daylight saving changes (covered by tests with a fake clock).
-- [ ] Idle memory stays under 60 MB in the container.
+Checked on 2026-12-11, each with its evidence.
+
+- [x] Every departure says where its time comes from (`gtt`, `otp`, `scheduled`); urban runs use GTT's prediction when it is fresh; with GTT's feed unreachable, departures still work from OpenTripPlanner. *Tests in `tests/gtt.rs` (`urban_departures_use_gtt_predictions`, `failing_gtt_falls_back_and_is_left_alone_for_a_while`) and `src/departures.rs` (stale or implausible predictions keep OpenTripPlanner).*
+- [x] The stop page in the web app shows the active alerts of the lines serving it; a new alert on a line of an active rule is notified once. *Banner seen on stop 39 ("9 avvisi GTT", 2026-12-10); tests in `tests/alerts.rs` and `src/scheduler/tests.rs` (`new_alerts_are_sent_once_after_the_summary_and_never_the_baseline`).*
+- [x] The live page of a tracked urban run shows whether a vehicle is assigned and how many stops away it is. *Step 6 report and again on 2026-12-11 in the container ("Mezzo 9494 · a 6 fermate").*
+- [x] A Mon–Fri 7:40 summary rule sends a notification within 30 seconds of 7:40, never on Saturdays, Sundays or public holidays, and never twice on the same day, even after a restart. *The scheduler ticks every 15 s; tests `days_of_the_week`, `holidays_are_skipped_when_asked`, `sends_once_across_ticks_and_restarts`, `sends_nothing_on_a_holiday`; a summary arrived on time in Chrome (step 5).*
+- [x] Tapping a departure in the web app and choosing "avvisami" tracks that run today: reminders 10 and 5 minutes before the expected departure, an alert when the delay reaches 3 minutes, a single alert if it is cancelled or cannot be found. *Step 6 report (reminders at 10 and 5 in Chrome); on 2026-12-11 in the container a run followed from its departure sent the 5-minute reminder and the 3-minute delay alert; tests for cancelled and never-found runs in `src/scheduler/tests.rs`.*
+- [x] A recurring tracking rule ("line 4 at 8:05 from stop X, Mon–Fri") does the same every matching day. *Tests `a_recurring_track_rule_starts_at_the_watch_time`, `a_track_rule_never_runs_on_holidays_or_paused_days`; a recurring rule followed by the scheduler in the step 7 check.*
+- [x] The live page of a tracked run shows the expected time and the countdown, updated while it is open. *On 2026-12-11 the open page went from "aggiornata alle 10:25", "tra 8 min" to 10:26, "tra 7 min" without a reload.*
+- [x] Rules can be created, edited, paused, skipped for today, resumed, tested and deleted from the web app. *Step 7 check (create, skip, test, delete) and on 2026-12-11 in the container: time edited and saved, "Salta oggi", "Riprendi", switch off and on.*
+- [x] Notifications arrive in Chrome on the Mac (on real phones: Phase 4). *Step 4 (chapter 17) and step 5 (a scheduled summary and `/test`).*
+- [x] If the upstream is down for 5 minutes there is one alert, and one notification when it recovers. *On 2026-12-11 in the container with a 1-minute threshold and a switchable proxy: one "⚠️ Orari non disponibili" at 10:23, one "✅ Orari di nuovo disponibili" ("fermo dalle 10:21 alle 10:23") at 10:24; tests in `src/health_alerts.rs`.*
+- [x] Scheduling is correct across daylight saving changes (covered by tests with a fake clock). *Tests `daylight_saving_starts`, `daylight_saving_ends` (`src/rules/schedule.rs`), `daylight_saving_gap_sends_at_the_first_valid_time`, `daylight_saving_repeat_sends_once`, `the_watch_time_follows_the_clock_change` (`src/scheduler/tests.rs`).*
+- [x] Idle memory stays under 60 MB in the container. *On 2026-12-11, image built with `scripts/build-image.sh` on a copy of the data with a summary rule and a tracking: 46 MiB in `docker stats` over 3 idle minutes (resident set 55 MiB, its peak, after the GTT static download at startup).*
 
 ## 2. Decisions
 
