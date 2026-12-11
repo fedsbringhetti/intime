@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Says which CI jobs a range of commits needs: prints `rust=true|false` and `web=true|false`,
-# one per line, in the format of GitHub's $GITHUB_OUTPUT.
+# Says which CI jobs a range of commits needs: prints `rust=true|false`, `web=true|false` and
+# `docker=true|false`, one per line, in the format of GitHub's $GITHUB_OUTPUT.
 #
 # Usage: scripts/ci-changes.sh <base> <head>
 # With an unknown range (empty or all-zero base, or a base not in the history: a new branch,
@@ -16,6 +16,7 @@ head="${2:-HEAD}"
 all() {
   echo "rust=true"
   echo "web=true"
+  echo "docker=true"
 }
 
 if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -30,5 +31,8 @@ needs() {
 }
 
 workflow='^\.github/workflows/'
-echo "rust=$(needs "$workflow|^(src|tests|migrations|tools)/|^Cargo\.(toml|lock)$")"
-echo "web=$(needs "$workflow|^web/")"
+rust='^(src|tests|migrations|tools)/|^Cargo\.(toml|lock)$'
+web='^web/'
+echo "rust=$(needs "$workflow|$rust")"
+echo "web=$(needs "$workflow|$web")"
+echo "docker=$(needs "$workflow|$rust|$web|^Dockerfile$|^\.dockerignore$")"

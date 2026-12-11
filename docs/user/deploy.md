@@ -9,7 +9,7 @@ The service runs as a single container on the home server (Orange Pi 5, ARM64, D
 | Item | Value |
 |------|-------|
 | Container name | `intime` |
-| Image | `federicosbringhetti/intime:<version>` (also `latest`) |
+| Image | `federicosbringhetti/intime:<version>` (also `latest`, except for pre-releases) |
 | Ports | host `8100` → container `8080` (host 8080 is taken) |
 | Folder on the server | `/home/federico/intime/` |
 | Bind mount | `./data` → `/data` (SQLite: `gtt.db`, `gtt.db-wal`, `gtt.db-shm`) |
@@ -29,7 +29,7 @@ docker login -u federicosbringhetti
 scripts/build-image.sh --push
 ```
 
-Equivalent to `docker buildx build --platform linux/arm64 -t federicosbringhetti/intime:<version> -t federicosbringhetti/intime:latest --push .`. Without `--push` the script only builds the image locally, to try it first.
+Equivalent to `docker buildx build --platform linux/arm64 -t federicosbringhetti/intime:<version> -t federicosbringhetti/intime:latest --push .`. For a pre-release (a version with a `-`, e.g. `0.4.0-rc1`) only the version tag is built and pushed: `latest` does not move. Without `--push` the script only builds the image locally, to try it first.
 
 The image is public. `.dockerignore` keeps secrets, local data, tests, docs, Git history and the local `web/node_modules` and `web/dist` out of the build context. The build compiles the web app in a Node stage and embeds it in the binary; the final image contains only that binary on top of `debian:bookworm-slim`.
 
