@@ -91,7 +91,7 @@ match args.as_slice() {
 ```yaml
 services:
   intime:
-    image: federicosbringhetti/intime:0.3.0
+    image: federicosbringhetti/intime:0.4.0-rc1
     container_name: intime
     restart: unless-stopped
     ports:
