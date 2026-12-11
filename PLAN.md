@@ -104,7 +104,7 @@ Renamed from `gtt-personal-api` to `intime`, the name of the app, on 2026-11-05:
 - Rule management in the web app
 - Alert when the upstream stops working
 
-**Detailed plan**: [docs/plan/phase-3.md](docs/plan/phase-3.md) (approved on 2026-11-02)
+**Detailed plan**: [docs/plan/phase-3.md](docs/plan/phase-3.md) (done, released as `v0.3.0` on 2026-12-11; development story in [docs/development/](docs/development/README.md), chapters 14–22)
 
 ---
 

@@ -480,7 +480,7 @@ A single failure is not enough: there must be another one at least that long aft
 curl -s "$BASE/health"
 ```
 
-`{"status": "ok", "version": "0.2.0"}` while the process runs. Used by Docker; never needs the token.
+`{"status": "ok", "version": "0.3.0"}` while the process runs. Used by Docker; never needs the token.
 
 ```bash
 curl -s -H "$AUTH" "$BASE/api/status"
