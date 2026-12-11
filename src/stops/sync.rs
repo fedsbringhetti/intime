@@ -8,7 +8,7 @@ use chrono::{DateTime, Days, NaiveTime, TimeDelta, TimeZone, Utc};
 use super::StopIndex;
 use crate::{
     time::{Clock, TIME_ZONE},
-    upstream::{UpstreamClient, UpstreamError},
+    upstream::{UpstreamClient, UpstreamError, health::UpstreamHealth},
 };
 
 const MAX_AGE: TimeDelta = TimeDelta::hours(24);
@@ -41,12 +41,37 @@ pub async fn sync_once(
     Ok(index.replace_all(stops, now).await?)
 }
 
-/// Runs forever in the background.
+impl SyncError {
+    fn to_upstream(&self) -> UpstreamError {
+        match self {
+            Self::Upstream(UpstreamError::Schema(msg)) => UpstreamError::Schema(msg.clone()),
+            other => UpstreamError::InvalidResponse(other.to_string()),
+        }
+    }
+}
+
+/// One attempt: `sync_once`, with the outcome recorded in `health`.
+pub async fn sync_attempt(
+    index: &StopIndex,
+    upstream: &UpstreamClient,
+    now: DateTime<Utc>,
+    health: &UpstreamHealth,
+) -> Result<usize, SyncError> {
+    let result = sync_once(index, upstream, now).await;
+    match &result {
+        Ok(_) => health.record_success(now),
+        Err(err) => health.record_failure(now, &err.to_upstream()),
+    }
+    result
+}
+
+/// Runs forever in the background; every attempt is recorded in `health`.
 pub fn spawn(
     index: StopIndex,
     upstream: UpstreamClient,
     clock: Arc<dyn Clock>,
     sync_time: NaiveTime,
+    health: Arc<UpstreamHealth>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
@@ -67,7 +92,7 @@ pub fn spawn(
             let mut attempt = 0;
             loop {
                 let started = std::time::Instant::now();
-                match sync_once(&index, &upstream, clock.now()).await {
+                match sync_attempt(&index, &upstream, clock.now(), &health).await {
                     Ok(count) => {
                         tracing::info!(
                             "stop index synced: {count} stops in {:?}",

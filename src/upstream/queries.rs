@@ -34,3 +34,6 @@ query AllStops {
     routes { gtfsId shortName mode }
   }
 }";
+
+/// Cheapest query that proves the service answers.
+pub const PROBE: &str = "query Probe { feeds { feedId } }";

@@ -183,6 +183,7 @@ Stored in SQLite with a 0-based `position` kept contiguous: inserts go at the en
 
 - **Retry**: one retry after 300 ms on connection errors and HTTP 502–504. Not on timeouts (they already took the whole timeout), GraphQL errors or invalid responses (retrying would give the same result). GraphQL errors arrive with HTTP 500, so the body is checked before the status.
 - **Upstream health**: every upstream call, including syncs, records its outcome; `/api/status` shows it. A GraphQL validation error usually means the upstream schema changed and the queries need fixing.
+- **Health notifications** (`src/health_alerts.rs`): a task every 30 seconds reads each source's health (Muoversi a Torino, GTT trip updates and alerts, the stop sync, GTT static data) and notifies every device once when it has failed for too long, and once when it works again; a light probe query keeps Muoversi a Torino's health current when nothing else calls it. A GraphQL `ValidationError` becomes `UpstreamError::Schema`, alerted at once. The state is in memory.
 - **Token**: compared in constant time; never logged.
 
 ### Data
@@ -243,6 +244,7 @@ One SQLite file in `DATA_DIR` (`gtt.db`, plus `gtt.db-wal` and `gtt.db-shm` in W
 | `web/src/lib/format.ts`, `poll.ts`, `departures.ts` | times, names and matches; reloading while visible; line filters |
 | `web/src/lib/favorites.ts` | the favorite behind the star on a stop |
 | `web/src/lib/tracking.ts`, `components/TrackSheet.svelte`, `screens/Tracking.svelte` | following a run: sheet choices and request, countdown; the live page `/corsa/{id}` |
+| `src/health_alerts.rs` | health notifications: the pure `Monitor` (state per source, alert and recovery texts), the probe and the background task |
 | `web/src/lib/rules.ts`, `screens/RuleEditor.svelte` | rules in the web app: texts of a rule's days and today's state, the form and the body it sends (keeping the fields the editor does not show), the prefill from a departure |
 | `web/src/lib/push.ts`, `pushPayload.ts`, `screens/Notifications.svelte` | the Notifiche screen: state, permission and subscription; reading a push's payload (shared with the service worker) |
 | `web/src/lib/location.ts` | the phone's position, asked to the browser, with Italian errors |

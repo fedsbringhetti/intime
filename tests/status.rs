@@ -24,7 +24,8 @@ async fn reports_unknown_state_before_any_upstream_call() {
             "last_success": null,
             "last_failure": null,
             "last_error": null,
-            "consecutive_failures": 0
+            "consecutive_failures": 0,
+            "failing_since": null
         })
     );
     assert_eq!(json["stop_index"], Value::Null);

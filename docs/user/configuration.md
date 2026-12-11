@@ -20,6 +20,7 @@ Environment variables, all optional. In Docker they go in `.env` (see `.env.exam
 | `VAPID_SUBJECT` | unset | contact of the Web Push identity, `mailto:you@example.com` or an `https:` URL; required when `VAPID_PRIVATE_KEY` is set, ignored otherwise |
 | `SCHEDULER_TICK_SECS` | `15` | how often the scheduler looks for rules that are due, at least 1 |
 | `MISSED_RUN_GRACE_MINUTES` | `5` | a summary found due up to this many minutes late is still sent (server restarting, upstream down); later it is skipped. At least 1 |
+| `UPSTREAM_DOWN_ALERT_MINUTES` | `5` | minutes of failures in a row before the "orari non disponibili" notification for Muoversi a Torino or GTT's real-time feeds, from 1 to 120 (see [api.md](api.md#health-notifications)) |
 | `RUST_LOG` | `info` | log level, e.g. `debug` or `info,intime::upstream=debug` |
 
 ### Web Push keys
