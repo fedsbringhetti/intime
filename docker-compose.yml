@@ -2,7 +2,7 @@
 services:
   intime:
     # Pin an exact version; to roll back, set the previous one and run `docker compose up -d`.
-    image: federicosbringhetti/intime:0.2.0
+    image: federicosbringhetti/intime:0.3.0
     container_name: intime
     restart: unless-stopped
     ports:

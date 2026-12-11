@@ -3,7 +3,7 @@
 Personal service for real-time GTT public transport departures in Turin: stop search by name and position, real-time departures with line filters, favorite stops, and a web app for the phone, installable as "InTime". A Rust backend with SQLite, packaged as a Docker image for an Orange Pi 5.
 Inspired by [madbob/gtt-pirate-api](https://github.com/madbob/gtt-pirate-api).
 
-**Status**: Phase 1 (core backend) and Phase 2 (web app, installable as "InTime") done, released as `v0.1.0` and `v0.2.0`. Phase 3 adds GTT open data, rules, trip tracking and Web Push notifications; Phase 4 adds Cloudflare Access and the first deployment. See [PLAN.md](PLAN.md).
+**Status**: Phase 1 (core backend), Phase 2 (web app, installable as "InTime") and Phase 3 (GTT open data, rules, trip tracking and Web Push notifications) done, released as `v0.1.0`, `v0.2.0` and `v0.3.0`. Phase 4 adds Cloudflare Access and the first deployment. See [PLAN.md](PLAN.md).
 
 ## Quick start
 
