@@ -72,8 +72,8 @@ Each step is done together, explaining what it does (as for the first release).
 
 Each step in its own branch with a PR to `main` and its chapter in `docs/development/`. When all steps are complete, `v0.4.0` is released and deployed.
 
-1. **Authorization**: Access JWT or `API_TOKEN`; settings. Can be built and tested locally, with a fake key server. Plan in [steps/phase-4-step-1.md](steps/phase-4-step-1.md), written on 2026-12-10; the web app goes to `/accesso` instead of reloading (service worker), and the team domain must be Cloudflare's. Done on branch `feat/authorization`; chapter [23](../development/23-authorization.md).
-2. **Deployment** (section 5), first with a pre-release (`v0.4.0-rc1`).
+1. **Authorization**: Access JWT or `API_TOKEN`; settings. Can be built and tested locally, with a fake key server. Plan in [steps/phase-4-step-1.md](steps/phase-4-step-1.md), written on 2026-12-10; the web app goes to `/accesso` instead of reloading (service worker), and the team domain must be Cloudflare's. Merged in PR #38 on 2026-12-11; chapter [23](../development/23-authorization.md).
+2. **Deployment** (section 5), first with a pre-release (`v0.4.0-rc1`). Plan in [steps/phase-4-step-2.md](steps/phase-4-step-2.md), written on 2026-12-11: subdomain, Access policy (One-time PIN, 1-month session) and an arm64 Docker check in CI.
 3. **Checks on real phones** (section 6); fixes found here go in their own `fix/...` branches before the release.
 
 ## 8. Out of scope for this phase
