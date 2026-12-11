@@ -9,6 +9,7 @@ base64ct = { version = "1.8.3", features = ["alloc"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10.4"
 csv = "1.4.0"
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 moka = { version = "0.12.16", features = ["future"] }
 p256 = { version = "0.13.2", features = ["ecdsa"] }
 prost = "0.14"
@@ -28,3 +29,4 @@ zip = { version = "9.3.0", default-features = false, features = ["deflate-flate2
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 wiremock = "0.6.5"
+jsonwebtoken = { version = "12", features = ["use_pem", "aws_lc_rs"] }

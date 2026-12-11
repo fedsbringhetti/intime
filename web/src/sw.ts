@@ -5,6 +5,7 @@
 // always go to the server.
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { NAVIGATION_DENYLIST } from './lib/swRoutes'
 import { readPayload } from './lib/pushPayload'
 
 declare let self: ServiceWorkerGlobalScope
@@ -13,8 +14,8 @@ precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
 // Every screen is `index.html` (the app has its own router), so opening `/fermata/39` without
-// network gets the cached page. `/api/` stays out: the server answers it.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }))
+// network gets the cached page. `/api/` and `/accesso` stay out: the server answers them.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: NAVIGATION_DENYLIST }))
 
 // A new version waits until the page asks for it ("Aggiorna"), then takes over.
 self.addEventListener('message', (event) => {

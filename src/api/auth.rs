@@ -1,4 +1,4 @@
-//! Optional bearer token for `/api/*`, enabled by setting `API_TOKEN`.
+//! Authorization of `/api/*`: a bearer token (`API_TOKEN`) or a Cloudflare Access JWT.
 
 use std::{fmt, str::FromStr, sync::Arc};
 
@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use super::error::ApiError;
+use super::{access::AccessVerifier, error::ApiError};
 
 /// The configured token. Its `Debug` output never shows the value.
 #[derive(Clone, PartialEq, Eq)]
@@ -50,20 +50,42 @@ impl ApiToken {
     }
 }
 
-/// Middleware: lets the request through only with `Authorization: Bearer <token>`.
-pub async fn require_token(
-    State(token): State<ApiToken>,
+/// What `authorize` accepts. At least one of the two is set.
+#[derive(Clone, Debug)]
+pub struct Authorizer {
+    pub token: Option<ApiToken>,
+    pub access: Option<Arc<AccessVerifier>>,
+}
+
+/// Name of the header Cloudflare Access adds behind the tunnel.
+const ACCESS_HEADER: &str = "cf-access-jwt-assertion";
+
+/// Middleware: lets the request through with a valid `Cf-Access-Jwt-Assertion` or a valid
+/// `Authorization: Bearer <token>`; otherwise answers `401 unauthorized`.
+pub async fn authorize(
+    State(authorizer): State<Authorizer>,
     request: Request,
     next: Next,
 ) -> Response {
-    let authorized = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split_once(' '))
-        .is_some_and(|(scheme, candidate)| {
-            scheme.eq_ignore_ascii_case("bearer") && token.matches(candidate.trim())
-        });
+    let bearer = authorizer.token.as_ref().is_some_and(|token| {
+        request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split_once(' '))
+            .is_some_and(|(scheme, candidate)| {
+                scheme.eq_ignore_ascii_case("bearer") && token.matches(candidate.trim())
+            })
+    });
+
+    let authorized = bearer
+        || match (&authorizer.access, request.headers().get(ACCESS_HEADER)) {
+            (Some(access), Some(value)) => match value.to_str() {
+                Ok(jwt) => access.verify(jwt.trim()).await,
+                Err(_) => false,
+            },
+            _ => false,
+        };
 
     if authorized {
         next.run(request).await

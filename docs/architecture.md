@@ -26,7 +26,7 @@ It is a single Rust binary, with the web app embedded in it and an SQLite databa
               HTTP (axum)
                   │
   ┌───────────────┼───────────────────────────┐
-  │ api/          │ auth (optional token)      │
+  │ api/          │ auth (token or Access JWT) │
   │  stops ──────►│ departures ──► cache ──┐   │
   │  stops ──────►│ stop index (SQLite) ◄─┐│   │
   │  favorites ──►│ favorites (SQLite)    ││   │
@@ -68,7 +68,7 @@ The router answers `/health` and `/api/*`; every other GET goes to the web app (
 - **Paths**: an existing file is served as is; `/api/*` and missing files under `/assets/` are 404; any other path gets `index.html`, and the app shows the screen for that path (`/fermata/39`).
 - **Cache**: files under `assets/` are cached by the browser for a year (`immutable`: a new build gives them new names); everything else is `no-cache`, so a new version is picked up at the next load.
 - **Screens**: `App.svelte` shows one screen per path (`/`, `/cerca`, `/fermata/39`, `/vicino`, `/preferiti`, `/notifiche`, `/notifiche/regole/nuova`, `/notifiche/regole/12`, `/corsa/12`, `/info`) with a bottom bar of five entries (Home, Cerca, Vicino, Preferiti, Notifiche). The app's own router (`web/src/lib/router.ts`) reads the path; a listener on the document turns clicks on the app's links into screen changes without page loads, using the browser history. `/prova-grafica` shows the design base, in development builds only.
-- **Data**: `web/src/lib/api.ts` calls the API with types that mirror the Rust structs and turns failures into one `ApiError`; screens abort calls they no longer need. The stop screen reloads departures every 30 seconds only while the page is visible (`poll.ts`) and filters lines on the data it has (`?linee=` in the address). GTT's alerts arrive with the departures; the stop screen shows those of the lines on screen in a banner closed by default (`AlertsBanner.svelte`) and marks the departures of lines with alerts. Names arrive in capitals and are shown as titles (`format.ts`). The near-me screen asks the browser for the position only when it opens, sends it only in that one search and keeps it nowhere (not in the address, not in storage; the server does not log requests).
+- **Data**: `web/src/lib/api.ts` calls the API with types that mirror the Rust structs and turns failures into one `ApiError`; screens abort calls they no longer need. Calls do not follow redirects: a redirect means Cloudflare Access sends an expired session to its login, so the app goes once to `/accesso` (a flag in `sessionStorage` stops a loop): the service worker leaves that path to the network, Cloudflare shows its login there, and the server sends the browser back to `/`. The stop screen reloads departures every 30 seconds only while the page is visible (`poll.ts`) and filters lines on the data it has (`?linee=` in the address). GTT's alerts arrive with the departures; the stop screen shows those of the lines on screen in a banner closed by default (`AlertsBanner.svelte`) and marks the departures of lines with alerts. Names arrive in capitals and are shown as titles (`format.ts`). The near-me screen asks the browser for the position only when it opens, sends it only in that one search and keeps it nowhere (not in the address, not in storage; the server does not log requests).
 - **Look**: design tokens are CSS variables in `web/src/app.css`, with a second set for the phone's dark theme; components use only the variables. Shared pieces (line badge, departure row, loaders, icons) are in `web/src/lib/components/`.
 - **Installable and offline**: a web manifest and a service worker (`web/src/sw.ts`, built by `vite-plugin-pwa`). The service worker keeps the app's files on the phone and answers every screen with the cached `index.html`, so the app opens without network; it never touches `/api/`. Screens keep their last data in `localStorage` (`lastData.ts`) and show them with a "Sei offline" banner when the server cannot be reached. A new version is downloaded in the background and offered with "Aggiorna" (`update.svelte.ts`). The server sends `sw.js` and the manifest with `no-cache`, like every file outside `assets/`.
 - **Notifications**: the Notifiche screen (`/notifiche`, `web/src/lib/push.ts`) shows one state: off, on, blocked, not supported, push disabled on the server, or, on an iPhone not opened from the Home Screen, the warning to install first. It asks the browser for permission only after a tap, subscribes with the server's public key and sends the subscription to the server; every time it opens it sends it again, so the server never keeps a stale one. The service worker shows each push and opens the app on the notification's screen (see Notifications below).
@@ -184,7 +184,8 @@ Stored in SQLite with a 0-based `position` kept contiguous: inserts go at the en
 - **Retry**: one retry after 300 ms on connection errors and HTTP 502–504. Not on timeouts (they already took the whole timeout), GraphQL errors or invalid responses (retrying would give the same result). GraphQL errors arrive with HTTP 500, so the body is checked before the status.
 - **Upstream health**: every upstream call, including syncs, records its outcome; `/api/status` shows it. A GraphQL validation error usually means the upstream schema changed and the queries need fixing.
 - **Health notifications** (`src/health_alerts.rs`): a task every 30 seconds reads each source's health (Muoversi a Torino, GTT trip updates and alerts, the stop sync, GTT static data) and notifies every device once when it has failed for too long, and once when it works again; a light probe query keeps Muoversi a Torino's health current when nothing else calls it. A GraphQL `ValidationError` becomes `UpstreamError::Schema`, alerted at once. The state is in memory.
-- **Token**: compared in constant time; never logged.
+- **Authorization** (`src/api/auth.rs`, `src/api/access.rs`): `/api/*` accepts a valid Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`, RS256 against the team's public keys, issuer and audience checked) or the `API_TOKEN` bearer token. The keys are fetched in the background, every hour, and at most once a minute when a token names an unknown key; until they are loaded, Access tokens are refused. Static files and `/health` are open: they hold no data, and Access protects them at the edge.
+- **Token**: compared in constant time; never logged, nor are Access tokens.
 
 ### Data
 
@@ -234,7 +235,7 @@ One SQLite file in `DATA_DIR` (`gtt.db`, plus `gtt.db-wal` and `gtt.db-shm` in W
 | `src/api/rules.rs` | rules handlers: checks, defaults, pause and resume, today and next, `test` and `runs` |
 | `src/api/trackings.rs` | `/api/trackings`: one-off creation, list, live detail, stop |
 | `src/api/status.rs`, `health.rs` | `/api/status`, `/health` |
-| `src/api/auth.rs` | `API_TOKEN` middleware |
+| `src/api/auth.rs`, `src/api/access.rs` | the `authorize` middleware (bearer token or Access JWT); `AccessVerifier`: Cloudflare's keys and the JWT checks |
 | `src/api/error.rs` | error codes and JSON error responses |
 | `src/web.rs` | embedded web app: file lookup, fallback to `index.html`, cache headers |
 | `web/src/main.ts`, `App.svelte` | web app entry point; one screen per route, bottom bar |

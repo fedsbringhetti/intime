@@ -310,3 +310,59 @@ describe('notification log', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/notifications?limit=20')
   })
 })
+
+describe('expired Access session', () => {
+  function stubOpaqueRedirect() {
+    const fetch = vi.fn().mockResolvedValue({ type: 'opaqueredirect', ok: false, status: 0 })
+    vi.stubGlobal('fetch', fetch)
+    const store = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign })
+    return { fetch, store, assign }
+  }
+
+  it('asks fetch not to follow redirects', async () => {
+    const fetch = respond(200, { stops: [] })
+    await searchStops('a')
+    expect(fetch.mock.calls[0][1].redirect).toBe('manual')
+  })
+
+  it('goes to /accesso once, then reports the expired access', async () => {
+    const { assign, store } = stubOpaqueRedirect()
+    void getStop('39') // never settles: the page is reloading
+    await new Promise((r) => setTimeout(r, 0))
+    expect(assign).toHaveBeenCalledWith('/accesso')
+    expect(assign).toHaveBeenCalledTimes(1)
+    expect(store.size).toBe(1)
+
+    const error = await getStop('39').catch((e) => e)
+    expect(assign).toHaveBeenCalledTimes(1)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(isUnreachable(error)).toBe(false)
+    expect(errorText(error)).toBe('Accesso scaduto: ricarica la pagina')
+  })
+
+  it('does not navigate when sessionStorage throws', async () => {
+    const { assign } = stubOpaqueRedirect()
+    const broken = () => {
+      throw new Error('denied')
+    }
+    vi.stubGlobal('sessionStorage', { getItem: broken, setItem: broken, removeItem: broken })
+    const error = await getStop('39').catch((e) => e)
+    expect(assign).not.toHaveBeenCalled()
+    expect(errorText(error)).toBe('Accesso scaduto: ricarica la pagina')
+  })
+
+  it('clears the flag after a successful response', async () => {
+    const { store } = stubOpaqueRedirect()
+    store.set('accessReloaded', '1')
+    respond(200, { stops: [] })
+    await searchStops('a')
+    expect(store.size).toBe(0)
+  })
+})

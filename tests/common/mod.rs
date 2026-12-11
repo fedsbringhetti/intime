@@ -59,6 +59,7 @@ pub struct FixtureWeb;
 pub struct Options {
     pub cache_ttl: Duration,
     pub api_token: Option<&'static str>,
+    pub access: Option<Arc<intime::api::access::AccessVerifier>>,
     pub web: WebAssets,
     /// Folder of GTT's feeds; `None` disables GTT, as in most tests.
     pub gtt_url: Option<String>,
@@ -75,6 +76,7 @@ impl Default for Options {
         Self {
             cache_ttl: Duration::from_secs(20),
             api_token: None,
+            access: None,
             web: WebAssets::from_embed::<FixtureWeb>(),
             gtt_url: None,
             gtt_gtfs_url: None,
@@ -155,6 +157,7 @@ pub async fn test_app_with(
         alerts: alerts.clone(),
         gtt_static: gtt_static.clone(),
         api_token: options.api_token.map(|token| token.parse().unwrap()),
+        access: options.access,
         clock,
         web: options.web,
     });

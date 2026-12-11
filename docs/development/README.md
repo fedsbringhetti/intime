@@ -30,6 +30,7 @@ Read the chapters in order the first time: each builds on the previous ones. Cod
 | 20 | [Rules in the web app](20-rule-editor.md): `/test` for tracking rules, the rules list and editor on Notifiche, "Crea una regola" from the sheet, the log of sent notifications | 3 | this PR |
 | 21 | [Health notifications](21-health-alerts.md): `failing_since`, the schema error, the probe, the monitor and its messages, the stop sync's own health | 3 | this PR |
 | 22 | [Delay history](22-delay-history.md): matching runs by time of day in Rome, statistics, `/api/delays`, `delays` on tracking rules, the yearly purge, "Di solito" on the live page | 3 | this PR |
+| 23 | [Authorization](23-authorization.md): Cloudflare Access JWT or `API_TOKEN`, the key store, `/accesso` and the expired session in the web app | 4 | this PR |
 
 The planning that came before the code is in [../plan/](../plan/phase-1.md); the overall picture is in [../architecture.md](../architecture.md).
 

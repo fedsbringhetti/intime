@@ -34,6 +34,8 @@ pub struct Config {
     pub default_feeds: Feeds,
     /// When set, `/api/*` requires `Authorization: Bearer <token>`.
     pub api_token: Option<ApiToken>,
+    /// Cloudflare Access: when set, `/api/*` also accepts its JWTs.
+    pub cf_access: Option<CfAccess>,
     /// Folder of GTT's real-time feeds. `None` disables GTT's data:
     /// departures use OpenTripPlanner alone.
     pub gtt_realtime_url: Option<reqwest::Url>,
@@ -52,6 +54,15 @@ pub struct Config {
     pub vapid_private_key: Option<VapidKey>,
     /// Contact of the VAPID identity (`mailto:` or `https:`); set whenever the key is.
     pub vapid_subject: Option<String>,
+}
+
+/// Cloudflare Access settings: both are required together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CfAccess {
+    /// Team domain without scheme or path (`myteam.cloudflareaccess.com`).
+    pub team_domain: String,
+    /// The AUD tag of the Access application.
+    pub aud: String,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -115,6 +126,7 @@ impl Config {
                 })?),
                 None => None,
             },
+            cf_access: parse_cf_access(&lookup)?,
             gtt_realtime_url: parse_with(
                 &lookup,
                 "GTT_REALTIME_URL",
@@ -164,6 +176,55 @@ impl Config {
 
 /// `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`: the subject is required with a key and ignored
 /// without one.
+fn parse_cf_access(
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<CfAccess>, ConfigError> {
+    let get = |name| {
+        lookup(name)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    let (domain, aud) = match (get("CF_ACCESS_TEAM_DOMAIN"), get("CF_ACCESS_AUD")) {
+        (None, None) => return Ok(None),
+        (Some(domain), Some(aud)) => (domain, aud),
+        (Some(_), None) => {
+            return Err(ConfigError::Invalid {
+                var: "CF_ACCESS_AUD",
+                value: String::new(),
+                reason: "required when CF_ACCESS_TEAM_DOMAIN is set".to_owned(),
+            });
+        }
+        (None, Some(_)) => {
+            return Err(ConfigError::Invalid {
+                var: "CF_ACCESS_TEAM_DOMAIN",
+                value: String::new(),
+                reason: "required when CF_ACCESS_AUD is set".to_owned(),
+            });
+        }
+    };
+    let valid = domain
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && domain.contains('.')
+        && !domain.starts_with(['.', '-'])
+        && !domain.ends_with(['.', '-'])
+        && domain
+            .to_ascii_lowercase()
+            .ends_with(".cloudflareaccess.com");
+    if !valid {
+        return Err(ConfigError::Invalid {
+            var: "CF_ACCESS_TEAM_DOMAIN",
+            value: domain,
+            reason: "must be a bare domain ending in .cloudflareaccess.com, such as myteam.cloudflareaccess.com (no scheme, path or port)"
+                .to_owned(),
+        });
+    }
+    Ok(Some(CfAccess {
+        team_domain: domain.to_ascii_lowercase(),
+        aud,
+    }))
+}
+
 fn parse_vapid(
     lookup: &impl Fn(&str) -> Option<String>,
 ) -> Result<(Option<VapidKey>, Option<String>), ConfigError> {
@@ -516,6 +577,54 @@ mod tests {
         assert_eq!(config.upstream_down_alert, Duration::from_secs(7200));
         for bad in ["0", "121", "x"] {
             assert!(config_from(&[("UPSTREAM_DOWN_ALERT_MINUTES", bad)]).is_err());
+        }
+    }
+
+    #[test]
+    fn reads_cloudflare_access_settings() {
+        assert_eq!(config_from(&[]).unwrap().cf_access, None);
+        let config = config_from(&[
+            ("CF_ACCESS_TEAM_DOMAIN", "MyTeam.cloudflareaccess.com"),
+            ("CF_ACCESS_AUD", "abc123"),
+        ])
+        .unwrap();
+        assert_eq!(
+            config.cf_access,
+            Some(CfAccess {
+                team_domain: "myteam.cloudflareaccess.com".to_owned(),
+                aud: "abc123".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn cloudflare_access_settings_come_together_and_are_well_formed() {
+        for (vars, var) in [
+            (
+                vec![("CF_ACCESS_TEAM_DOMAIN", "t.cloudflareaccess.com")],
+                "CF_ACCESS_AUD",
+            ),
+            (vec![("CF_ACCESS_AUD", "abc")], "CF_ACCESS_TEAM_DOMAIN"),
+        ] {
+            let err = config_from(&vars).unwrap_err();
+            assert!(
+                matches!(err, ConfigError::Invalid { var: v, .. } if v == var),
+                "{vars:?}"
+            );
+        }
+        for domain in [
+            "https://t.cloudflareaccess.com",
+            "t.cloudflareaccess.com/path",
+            "t.cloudflareaccess.com:443",
+            "localhost",
+            "example.com",
+            "cloudflareaccess.com.evil.com",
+            "",
+        ] {
+            let result =
+                config_from(&[("CF_ACCESS_TEAM_DOMAIN", domain), ("CF_ACCESS_AUD", "abc")]);
+            // An empty domain counts as unset: then the audience is alone.
+            assert!(result.is_err(), "{domain:?}");
         }
     }
 }

@@ -51,9 +51,11 @@ cleanupOutdatedCaches()
 
 At build time the plugin replaces `self.__WB_MANIFEST` with the list of the app's files and a hash for each (16 files, 119 KB). When the service worker installs, it downloads them all into a cache; from then on it answers requests for them from the cache.
 
-```ts
+```ts illustrative
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }))
 ```
+
+(As written in this step; [chapter 23](23-authorization.md) moved the list to `lib/swRoutes.ts` and added `/accesso`.)
 
 Opening `/fermata/39` is a *navigation*. The server would answer it with `index.html` (the fallback of chapter 7); offline the service worker does the same, from its cache. `/api/` is left out, so API calls go to the network as if there were no service worker.
 
@@ -149,3 +151,4 @@ Build size: JavaScript 87.6 kB (32.1 kB compressed) plus `workbox-window` 5.7 kB
 ## Later changes
 
 - [Chapter 17](17-web-push.md): `sw.ts` also handles `push` and `notificationclick`, reading payloads with `lib/pushPayload.ts`, which `tsconfig.sw.json` now includes.
+- [Chapter 23](23-authorization.md): API calls no longer follow redirects; a redirect (expired Cloudflare Access session) sends the app once to `/accesso`, which the service worker leaves to the network; it is never taken for offline.
