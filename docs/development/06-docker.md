@@ -108,13 +108,18 @@ services:
       start_period: 10s
       retries: 3
     mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 ```
 
 The image tag is pinned; rolling back means changing it.
 
 ### Build script
 
-`scripts/build-image.sh` reads the version from `Cargo.toml` and runs `docker buildx build --platform linux/arm64` with two tags, `<version>` and `latest`. Without arguments it loads the image locally; `--push` publishes it.
+`scripts/build-image.sh` reads the version from `Cargo.toml` and runs `docker buildx build --platform linux/arm64` tagged `<version>`, plus `latest` for releases (not for pre-releases such as `0.4.0-rc1`). Without arguments it loads the image locally; `--push` publishes it.
 
 ## Tests
 
