@@ -1,6 +1,7 @@
 pub mod api;
 pub mod config;
 pub mod db;
+pub mod delays;
 pub mod departures;
 pub mod display_name;
 pub mod favorites;

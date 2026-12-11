@@ -21,6 +21,7 @@ use crate::{
 
 mod alerts;
 pub mod auth;
+mod delays;
 mod error;
 mod favorites;
 mod health;
@@ -95,6 +96,7 @@ pub fn router(state: AppState) -> Router {
             "/api/trackings/{id}",
             get(trackings::get).delete(trackings::delete),
         )
+        .route("/api/delays", get(delays::delays))
         .route("/api/push/key", get(push::public_key))
         .route(
             "/api/push/subscriptions",

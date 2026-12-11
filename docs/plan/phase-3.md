@@ -458,7 +458,7 @@ Each step in its own branch with a PR to `main` and its chapter in `docs/develop
 6. **Tracking**: state machine, "Avvisami" on a departure, recurring tracking rules, vehicle from trip updates, the live page, `observed_delays`, alerts notified per rule. Plan in [steps/phase-3-step-6.md](steps/phase-3-step-6.md); decision P changed and AW–BA added on 2026-11-16. Trackings are evaluated at every scheduler tick (no `TRACK_POLL_SECS`). Done on branch `feat/tracking`; chapter [19](../development/19-tracking.md).
 7. **Rules in the web app**: list and editor in the Notifiche tab: create, edit, pause, skip today, test, delete. Plan in [steps/phase-3-step-7.md](steps/phase-3-step-7.md), written on 2026-12-10; `/test` also covers tracking rules. Done on branch `feat/rule-editor`; chapter [20](../development/20-rule-editor.md).
 8. **Health alerts**: down, recovered, schema changed, sync failed, GTT feeds. Plan in [steps/phase-3-step-8.md](steps/phase-3-step-8.md), written on 2026-12-10: "two nightly syncs" became 24 hours of failures, state kept in memory. Done on branch `feat/health-alerts`; chapter [21](../development/21-health-alerts.md).
-9. **Delay history**: `/api/delays` (the table is filled from step 6, decision AY), shown on the live page and next to tracking rules.
+9. **Delay history**: `/api/delays` (the table is filled from step 6, decision AY), shown on the live page and next to tracking rules. Plan in [steps/phase-3-step-9.md](steps/phase-3-step-9.md), written on 2026-12-10: runs matched by time of day within a tolerance, rows kept one year. Done on branch `feat/delay-history`; chapter [22](../development/22-delay-history.md).
 
 ## 15. Out of scope for this phase
 

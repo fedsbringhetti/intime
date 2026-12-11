@@ -4,7 +4,10 @@
     ApiError,
     deleteTracking,
     errorText,
+    getDelays,
     getTracking,
+    type Delays,
+    stopParamFromId,
     type TrackingDetail,
     type TrackingEvent,
   } from '../lib/api'
@@ -12,6 +15,7 @@
   import Icon from '../lib/components/Icon.svelte'
   import LineBadge from '../lib/components/LineBadge.svelte'
   import SkeletonRows from '../lib/components/SkeletonRows.svelte'
+  import { describeUsualDelay, recentDays, scheduledTime } from '../lib/delays'
   import { displayName, formatTime } from '../lib/format'
   import { describeDelayLong } from '../lib/lines'
   import { goBack } from '../lib/navigation.svelte'
@@ -38,6 +42,9 @@
   let stopFailure = $state<string | null>(null)
   let now = $state(Date.now())
   let reload: () => void = () => {}
+  let delays = $state<Delays | null>(null)
+  let delaysAsked = false
+  let delaysCall: AbortController | null = null
 
   onMount(() => {
     const ticker = setInterval(() => (now = Date.now()), 10_000)
@@ -47,6 +54,7 @@
         (detail) => {
           data = detail
           failure = null
+          loadDelays(detail)
         },
         (error: unknown) => {
           if (call.signal.aborted) return
@@ -61,9 +69,26 @@
     return () => {
       clearInterval(ticker)
       call.abort()
+      delaysCall?.abort()
       stop()
     }
   })
+
+  /** Once per page: the past delays do not change while the run is watched. A failure just hides them. */
+  function loadDelays(detail: TrackingDetail) {
+    if (delaysAsked || !detail.scheduled) return
+    delaysAsked = true
+    delaysCall = new AbortController()
+    getDelays(
+      stopParamFromId(detail.stop.id),
+      detail.line,
+      scheduledTime(detail.scheduled),
+      delaysCall.signal,
+    ).then(
+      (result) => (delays = result),
+      () => {},
+    )
+  }
 
   async function unfollow() {
     if (stopping) return
@@ -92,6 +117,8 @@
       ? describeDelayLong(data.delay_seconds)
       : null,
   )
+  let usual = $derived(delays ? describeUsualDelay(delays) : null)
+  let recent = $derived(delays && delays.days >= 3 ? recentDays(delays.recent) : [])
   let active = $derived(data !== null && ['waiting', 'searching', 'tracking'].includes(data.phase))
 
   const PHASE_TEXT: Record<string, string> = {
@@ -189,6 +216,26 @@
     </ul>
   </section>
 
+  {#if usual}
+    <section class="card usual" aria-label="Di solito">
+      <h2>Di solito</h2>
+      <p class="sub">{usual}</p>
+      {#if recent.length > 0}
+        <ul class="days" aria-label="Ultimi giorni, dal più recente">
+          {#each recent as day, i (i)}
+            <li title={day.text}>
+              <span class="visually-hidden">{day.text}</span>
+              <span class="bar-slot" aria-hidden="true">
+                <span class="col {day.level}" style:height="{Math.round(day.height * 100)}%"></span>
+              </span>
+              <span class="day-label" aria-hidden="true">{day.label}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
   {#if failure}<p class="problem" role="alert">{failure}</p>{/if}
   {#if stopFailure}<p class="problem" role="alert">{stopFailure}</p>{/if}
   <button type="button" class="danger" onclick={unfollow} disabled={stopping}>
@@ -248,7 +295,8 @@
 
   .summary,
   .vehicle,
-  .alerts {
+  .alerts,
+  .usual {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -345,6 +393,61 @@
 
   .planned {
     color: var(--text-2);
+  }
+
+  .days {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .days li {
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .bar-slot {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 48px;
+  }
+
+  .col {
+    width: 100%;
+    min-height: 2px;
+    border-radius: 3px;
+    background: currentColor;
+  }
+
+  .col.on-time {
+    color: var(--on-time);
+  }
+  .col.late {
+    color: var(--late);
+  }
+  .col.very-late {
+    color: var(--very-late);
+  }
+  .col.early {
+    color: var(--early);
+  }
+
+  .day-label {
+    font-size: 9px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .problem {

@@ -31,6 +31,9 @@ use store::{NewNotification, ObservedDelay, SchedulerStore};
 use tracking::{StepInput, TrackState, TrackStatus};
 
 /// Descriptions of alerts are cut to about this many characters (decision 8).
+/// Observed delays older than this are deleted by the daily purge.
+const OBSERVED_DELAYS_RETENTION_DAYS: i64 = 365;
+
 const ALERT_BODY_CHARS: usize = 400;
 /// More new alerts than this at once become a single notification (decision 8).
 const MAX_ALERTS_EACH: usize = 2;
@@ -447,6 +450,13 @@ impl Scheduler {
             Ok(0) => {}
             Ok(count) => tracing::debug!("purged {count} one-off tracking rule(s)"),
             Err(err) => tracing::warn!("cannot purge old one-off rules: {err}"),
+        }
+        // Observed delays are kept for a year, for comparisons across seasons.
+        let before = today - TimeDelta::days(OBSERVED_DELAYS_RETENTION_DAYS);
+        match self.store.purge_observed_delays(before).await {
+            Ok(0) => {}
+            Ok(count) => tracing::debug!("purged {count} observed delay(s)"),
+            Err(err) => tracing::warn!("cannot purge old observed delays: {err}"),
         }
     }
 

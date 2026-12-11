@@ -549,3 +549,40 @@ async fn notifications_are_limited_and_newest_first() {
     let (status, _) = get(&app.router, "/api/notifications?limit=200").await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn tracking_rules_carry_their_past_delays_and_summaries_do_not() {
+    use intime::scheduler::store::ObservedDelay;
+    let (app, _server) = synced_app_at(at(THURSDAY_MORNING)).await;
+    for (day, delay) in [(3, 59), (2, 301)] {
+        let scheduled = at(&format!("2026-11-0{day}T07:05:00Z"));
+        app.scheduler
+            .upsert_observed_delay(&ObservedDelay {
+                service_date: format!("2026-11-0{day}").parse().unwrap(),
+                trip_id: format!("trip-{day}"),
+                stop_id: "gtt:39".into(),
+                line: "67".into(),
+                scheduled,
+                final_expected: scheduled + chrono::Duration::seconds(delay),
+                delay_seconds: delay,
+                source: "gtt".into(),
+            })
+            .await
+            .unwrap();
+    }
+    let (_, created) = create(&app.router, tracking()).await;
+    assert_eq!(
+        created["delays"],
+        json!({"days": 2, "average_seconds": 180, "worst_seconds": 301, "on_time_days": 1})
+    );
+    create(&app.router, summary()).await;
+
+    let (_, list) = get(&app.router, "/api/rules").await;
+    assert_eq!(list["rules"][0]["delays"]["days"], 2);
+    assert!(list["rules"][0]["delays"].get("recent").is_none());
+    assert!(list["rules"][1].get("delays").is_none());
+    let (_, one) = get(&app.router, "/api/rules/2").await;
+    assert!(one.get("delays").is_none());
+    let (_, one) = get(&app.router, "/api/rules/1").await;
+    assert_eq!(one["delays"]["worst_seconds"], 301);
+}

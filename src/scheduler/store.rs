@@ -490,6 +490,41 @@ impl SchedulerStore {
         Ok(())
     }
 
+    /// The delays of `line` at `stop_id` from `since` on (service date), newest first. The
+    /// `scheduled` source is left out: its delay is 0 by construction.
+    pub async fn observed_delays(
+        &self,
+        stop_id: &str,
+        line: &str,
+        since: NaiveDate,
+    ) -> Result<Vec<ObservedDelay>, SchedulerStoreError> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM observed_delays
+             WHERE stop_id = ? AND line = ? COLLATE NOCASE AND service_date >= ?
+               AND source <> 'scheduled'
+             ORDER BY service_date DESC, scheduled DESC",
+        )
+        .bind(stop_id)
+        .bind(line)
+        .bind(since)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Deletes the delays of service dates before `before`. Returns how many.
+    pub async fn purge_observed_delays(
+        &self,
+        before: NaiveDate,
+    ) -> Result<u64, SchedulerStoreError> {
+        Ok(
+            sqlx::query("DELETE FROM observed_delays WHERE service_date < ?")
+                .bind(before)
+                .execute(&self.pool)
+                .await?
+                .rows_affected(),
+        )
+    }
+
     /// Deletes one-off rules whose date is before `before` (their runs go with them; the log
     /// keeps their notifications). Returns how many.
     pub async fn purge_one_off_rules(&self, before: NaiveDate) -> Result<u64, SchedulerStoreError> {

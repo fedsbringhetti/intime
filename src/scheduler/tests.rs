@@ -1315,3 +1315,36 @@ async fn a_one_off_of_another_day_is_not_reused() {
     }
     assert_ne!(ids[0], ids[1]);
 }
+
+#[tokio::test]
+async fn observed_delays_older_than_a_year_are_purged() {
+    let h = Harness::new().await;
+    let row = |service_date: NaiveDate, trip: &str| ObservedDelay {
+        service_date,
+        trip_id: trip.to_owned(),
+        stop_id: "gtt:39".into(),
+        line: "67".into(),
+        scheduled: utc("2025-01-01T07:00:00Z"),
+        final_expected: utc("2025-01-01T07:01:00Z"),
+        delay_seconds: 60,
+        source: "gtt".into(),
+    };
+    // Today is 2026-11-12: the cutoff is 2025-11-12.
+    for (day, trip) in [
+        (date(2025, 11, 11), "old"),
+        (date(2025, 11, 12), "edge"),
+        (date(2026, 11, 11), "recent"),
+    ] {
+        h.store
+            .upsert_observed_delay(&row(day, trip))
+            .await
+            .unwrap();
+    }
+    h.scheduler().tick(utc("2026-11-12T12:00:00Z")).await;
+    let trips: Vec<String> =
+        sqlx::query_scalar("SELECT trip_id FROM observed_delays ORDER BY trip_id")
+            .fetch_all(&h.pool)
+            .await
+            .unwrap();
+    assert_eq!(trips, ["edge", "recent"]);
+}
