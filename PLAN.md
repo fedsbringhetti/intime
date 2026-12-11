@@ -117,7 +117,7 @@ Renamed from `gtt-personal-api` to `intime`, the name of the app, on 2026-11-05:
 - First deployment on the home server, behind the Cloudflare Tunnel and Nginx Proxy Manager, protected by Cloudflare Access
 - Checks on real phones: installation, location, offline, Web Push notifications on iPhone and Android
 
-**Detailed plan**: [docs/plan/phase-4.md](docs/plan/phase-4.md) (moved from Phase 2 on 2026-11-02; hostname and Access policy still open)
+**Detailed plan**: [docs/plan/phase-4.md](docs/plan/phase-4.md) (moved from Phase 2 on 2026-11-02; hostname and Access policy decided in the [step 2 plan](docs/plan/steps/phase-4-step-2.md); the pre-release `v0.4.0-rc1` is the first deployment candidate)
 
 ---
 
