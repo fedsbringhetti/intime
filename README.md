@@ -66,3 +66,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```bash
 cd web && npm run check && npm test && npm run build
 ```
+
+## License
+
+The code is under the [MIT license](LICENSE) ([ADR 0003](docs/adr/0003-mit-license.md)). Transit data from GTT and Muoversi a Torino is not covered: it keeps its providers' own terms.
